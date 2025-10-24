@@ -1,8 +1,8 @@
 # ScriptEase - Professional Screenplay Writing Platform
 
-ScriptEase is a modern, professional screenplay writing platform inspired by industry-standard tools like Celtx, but with a fresh, intuitive interface and enhanced collaborative features. Built on the MERN stack, it provides everything screenwriters need to create, organize, and produce their stories.
+ScriptEase is a modern, professional screenplay writing platform inspired by industry-standard tools, but with a fresh, intuitive interface and enhanced collaborative features. Built on the MERN stack, it provides everything screenwriters need to create, organize, and produce their stories.
 
-## 🎬 Features
+## Features
 
 ### Core Writing Tools
 - **Professional Screenplay Editor**: Industry-standard formatting with real-time auto-formatting
@@ -31,7 +31,7 @@ ScriptEase is a modern, professional screenplay writing platform inspired by ind
 - **Professional Layout**: Clean, distraction-free writing environment
 - **Customizable Workspace**: Adaptable interface for different workflows
 
-## 🚀 Technology Stack
+## Technology Stack
 
 ### Frontend
 - **React 18**: Modern React with hooks and context
@@ -51,7 +51,7 @@ ScriptEase is a modern, professional screenplay writing platform inspired by ind
 - **ESLint**: Code linting and formatting
 - **Nodemon**: Development server auto-restart
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 scriptease/
@@ -95,7 +95,7 @@ scriptease/
 └── README.md
 ```
 
-## 🛠️ Installation & Setup
+## Installation & Setup
 
 ### Prerequisites
 - Node.js (v16 or higher)
@@ -143,7 +143,7 @@ scriptease/
 
 4. Open your browser to `http://localhost:5173`
 
-## 🎯 Usage Guide
+## Usage Guide
 
 ### Getting Started
 1. **Register**: Create a new account with username, email, and password
@@ -176,7 +176,7 @@ scriptease/
 - **Props**: Catalog props and production elements
 - **Storyboard**: Visual planning with shot descriptions
 
-## 🎨 Customization
+## Customization
 
 ### Themes
 ScriptEase supports both light and dark themes:
@@ -190,7 +190,7 @@ ScriptEase supports both light and dark themes:
 - **Line Spacing**: Adjustable line height
 - **Margins**: Customizable page margins
 
-## 🔒 Security Features
+## Security Features
 
 - **JWT Authentication**: Secure token-based authentication
 - **Password Hashing**: bcrypt password encryption
@@ -198,14 +198,14 @@ ScriptEase supports both light and dark themes:
 - **Input Validation**: Comprehensive input sanitization
 - **CORS Configuration**: Proper cross-origin resource sharing
 
-## 📱 Responsive Design
+## Responsive Design
 
 ScriptEase is fully responsive and works on:
 - **Desktop**: Full-featured experience with sidebar navigation
 - **Tablet**: Optimized layout with collapsible panels
 - **Mobile**: Touch-friendly interface with mobile navigation
 
-## 🚀 Deployment
+## Deployment
 
 ### Frontend Deployment (Vercel/Netlify)
 1. Build the production version:
@@ -219,7 +219,7 @@ ScriptEase is fully responsive and works on:
 2. Deploy the server directory
 3. Update the frontend API URLs to point to your deployed backend
 
-## 🤝 Contributing
+## Contributing
 
 We welcome contributions! Please follow these steps:
 
@@ -229,17 +229,17 @@ We welcome contributions! Please follow these steps:
 4. Push to the branch: `git push origin feature/amazing-feature`
 5. Open a Pull Request
 
-## 📄 License
+## License
 
 This project is licensed under the MIT License - see the LICENSE file for details.
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 - Inspired by professional screenwriting tools like Celtx and Final Draft
 - Built with modern web technologies for optimal performance
 - Designed with writers' workflows and needs in mind
 
-## 📞 Support
+## Support
 
 For support, feature requests, or bug reports:
 - Create an issue on GitHub
@@ -248,4 +248,4 @@ For support, feature requests, or bug reports:
 
 ---
 
-**ScriptEase** - Where stories come to life! 🎬✨
+**ScriptEase** - Where stories come to life! 
