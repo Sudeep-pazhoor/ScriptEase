@@ -1,14 +1,22 @@
 import { useState } from 'react';
 
-const SidePanel = ({ activeTab, setActiveTab, scene, project, onUpdateScene, onUpdateProject }) => {
+const SidePanel = ({ activeTab, setActiveTab, scene, project, onUpdateScene, onUpdateProject, activeView }) => {
   const [newCharacter, setNewCharacter] = useState('');
   const [newProp, setNewProp] = useState('');
 
-  const tabs = [
-    { id: 'scene-info', label: 'Scene Info', icon: '📝' },
-    { id: 'notes', label: 'Notes', icon: '📋' },
-    { id: 'references', label: 'References', icon: '🔗' }
-  ];
+  // Different tabs for different views
+  const getTabsForView = () => {
+    if (activeView === 'synopsis') {
+      return [{ id: 'notes', label: 'Notes' }];
+    }
+    return [
+      { id: 'scene-info', label: 'Scene Info' },
+      { id: 'notes', label: 'Notes' },
+      { id: 'references', label: 'References' }
+    ];
+  };
+
+  const tabs = getTabsForView();
 
   const addCharacter = () => {
     if (newCharacter.trim()) {
@@ -45,7 +53,7 @@ const SidePanel = ({ activeTab, setActiveTab, scene, project, onUpdateScene, onU
             className={`panel-tab ${activeTab === tab.id ? 'active' : ''}`}
             onClick={() => setActiveTab(tab.id)}
           >
-            <span style={{ marginRight: '4px' }}>{tab.icon}</span>
+
             {tab.label}
           </button>
         ))}
@@ -261,50 +269,81 @@ const SidePanel = ({ activeTab, setActiveTab, scene, project, onUpdateScene, onU
         
         {activeTab === 'notes' && (
           <div>
-            <div style={{ 
-              background: 'var(--bg-tertiary)', 
-              padding: '8px 12px', 
-              borderRadius: '4px', 
-              marginBottom: '12px',
-              fontSize: '12px',
-              color: 'var(--text-secondary)'
-            }}>
-              📝 Notes for Scene {scene?.sceneNumber} - {scene?.title}
-            </div>
+            {activeView !== 'synopsis' && (
+              <div style={{ 
+                background: 'var(--bg-tertiary)', 
+                padding: '8px 12px', 
+                borderRadius: '4px', 
+                marginBottom: '12px',
+                fontSize: '12px',
+                color: 'var(--text-secondary)'
+              }}>
+                Notes for Scene {scene?.sceneNumber} - {scene?.title}
+              </div>
+            )}
             
-            <div className="form-group">
-              <label className="form-label">Scene Notes</label>
-              <textarea
-                className="form-input form-textarea"
-                value={scene?.notes || ''}
-                onChange={(e) => onUpdateScene({ notes: e.target.value })}
-                placeholder="Add notes about this scene..."
-                rows="8"
-                style={{ minHeight: '200px' }}
-              />
-            </div>
+            {activeView === 'synopsis' && (
+              <div style={{ 
+                background: 'var(--bg-tertiary)', 
+                padding: '8px 12px', 
+                borderRadius: '4px', 
+                marginBottom: '12px',
+                fontSize: '12px',
+                color: 'var(--text-secondary)'
+              }}>
+                Synopsis Notes
+              </div>
+            )}
             
-            <div className="form-group">
-              <label className="form-label">Director's Notes</label>
-              <textarea
-                className="form-input form-textarea"
-                value={scene?.directorNotes || ''}
-                onChange={(e) => onUpdateScene({ directorNotes: e.target.value })}
-                placeholder="Director's vision, camera angles, mood..."
-                rows="4"
-              />
-            </div>
-            
-            <div className="form-group">
-              <label className="form-label">Production Notes</label>
-              <textarea
-                className="form-input form-textarea"
-                value={scene?.productionNotes || ''}
-                onChange={(e) => onUpdateScene({ productionNotes: e.target.value })}
-                placeholder="Equipment needed, special requirements..."
-                rows="4"
-              />
-            </div>
+            {activeView === 'synopsis' ? (
+              <div className="form-group">
+                <label className="form-label">Synopsis Notes</label>
+                <textarea
+                  className="form-input form-textarea"
+                  value={project?.synopsisNotes || ''}
+                  onChange={(e) => onUpdateProject({ ...project, synopsisNotes: e.target.value })}
+                  placeholder="Add notes about your synopsis..."
+                  rows="15"
+                  style={{ minHeight: '400px' }}
+                />
+              </div>
+            ) : (
+              <>
+                <div className="form-group">
+                  <label className="form-label">Scene Notes</label>
+                  <textarea
+                    className="form-input form-textarea"
+                    value={scene?.notes || ''}
+                    onChange={(e) => onUpdateScene({ notes: e.target.value })}
+                    placeholder="Add notes about this scene..."
+                    rows="8"
+                    style={{ minHeight: '200px' }}
+                  />
+                </div>
+                
+                <div className="form-group">
+                  <label className="form-label">Director's Notes</label>
+                  <textarea
+                    className="form-input form-textarea"
+                    value={scene?.directorNotes || ''}
+                    onChange={(e) => onUpdateScene({ directorNotes: e.target.value })}
+                    placeholder="Director's vision, camera angles, mood..."
+                    rows="4"
+                  />
+                </div>
+                
+                <div className="form-group">
+                  <label className="form-label">Production Notes</label>
+                  <textarea
+                    className="form-input form-textarea"
+                    value={scene?.productionNotes || ''}
+                    onChange={(e) => onUpdateScene({ productionNotes: e.target.value })}
+                    placeholder="Equipment needed, special requirements..."
+                    rows="4"
+                  />
+                </div>
+              </>
+            )}
           </div>
         )}
         
@@ -318,7 +357,7 @@ const SidePanel = ({ activeTab, setActiveTab, scene, project, onUpdateScene, onU
               fontSize: '12px',
               color: 'var(--text-secondary)'
             }}>
-              🔗 References for Scene {scene?.sceneNumber} - {scene?.title}
+              References for Scene {scene?.sceneNumber} - {scene?.title}
             </div>
             
             <div className="form-group">
@@ -329,17 +368,36 @@ const SidePanel = ({ activeTab, setActiveTab, scene, project, onUpdateScene, onU
                 multiple
                 accept="image/*,.pdf,.doc,.docx,.txt"
                 style={{ display: 'none' }}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const files = Array.from(e.target.files);
-                  const fileList = files.map(file => ({
-                    name: file.name,
-                    size: file.size,
-                    type: file.type,
-                    url: URL.createObjectURL(file)
-                  }));
                   
-                  const existingFiles = scene?.referenceFiles || [];
-                  onUpdateScene({ referenceFiles: [...existingFiles, ...fileList] });
+                  try {
+                    const fileList = await Promise.all(files.map(async (file) => {
+                      // Create a more robust file object
+                      const fileData = {
+                        id: `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                        name: file.name,
+                        size: file.size,
+                        type: file.type,
+                        url: URL.createObjectURL(file),
+                        uploadDate: new Date().toISOString(),
+                        file: file // Keep reference to original file
+                      };
+                      return fileData;
+                    }));
+                    
+                    const existingFiles = scene?.referenceFiles || [];
+                    const updatedFiles = [...existingFiles, ...fileList];
+                    
+                    // Update scene with new files
+                    await onUpdateScene({ referenceFiles: updatedFiles });
+                    
+                    // Clear the input to allow re-uploading the same file
+                    e.target.value = '';
+                  } catch (error) {
+                    console.error('File upload error:', error);
+                    alert('Failed to upload files. Please try again.');
+                  }
                 }}
               />
               <div 
@@ -354,7 +412,7 @@ const SidePanel = ({ activeTab, setActiveTab, scene, project, onUpdateScene, onU
                 }}
                 onClick={() => document.getElementById('reference-upload').click()}
               >
-                <div style={{ fontSize: '24px', marginBottom: '8px' }}>📷</div>
+                <div style={{ fontSize: '24px', marginBottom: '8px' }}>Upload</div>
                 <div style={{ fontSize: '12px' }}>
                   Drop files here or click to upload
                 </div>
@@ -382,8 +440,8 @@ const SidePanel = ({ activeTab, setActiveTab, scene, project, onUpdateScene, onU
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ fontSize: '16px' }}>
-                          {file.type.startsWith('image/') ? '🖼️' : 
-                           file.type.includes('pdf') ? '📄' : '📝'}
+                          {file.type.startsWith('image/') ? 'IMG' : 
+                           file.type.includes('pdf') ? 'PDF' : 'DOC'}
                         </span>
                         <div>
                           <div style={{ fontSize: '12px', fontWeight: '500' }}>{file.name}</div>
@@ -399,19 +457,29 @@ const SidePanel = ({ activeTab, setActiveTab, scene, project, onUpdateScene, onU
                             onClick={() => window.open(file.url, '_blank')}
                             title="Preview"
                           >
-                            👁️
+                            View
                           </button>
                         )}
                         <button
                           className="btn btn-ghost btn-sm"
-                          onClick={() => {
-                            const updatedFiles = scene.referenceFiles.filter((_, i) => i !== index);
-                            onUpdateScene({ referenceFiles: updatedFiles });
+                          onClick={async () => {
+                            try {
+                              // Revoke the object URL to free memory
+                              if (file.url && file.url.startsWith('blob:')) {
+                                URL.revokeObjectURL(file.url);
+                              }
+                              
+                              const updatedFiles = scene.referenceFiles.filter((_, i) => i !== index);
+                              await onUpdateScene({ referenceFiles: updatedFiles });
+                            } catch (error) {
+                              console.error('File deletion error:', error);
+                              alert('Failed to delete file. Please try again.');
+                            }
                           }}
                           style={{ color: '#dc3545' }}
-                          title="Delete"
+                          title="Delete file"
                         >
-                          🗑️
+                          Delete
                         </button>
                       </div>
                     </div>

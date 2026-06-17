@@ -70,67 +70,60 @@ function CreateProject() {
   return (
     <div className="fade-in" style={{ 
       minHeight: '100vh', 
-      background: 'var(--bg-secondary)',
-      padding: '20px'
+      background: '#080a0d',
+      padding: '0'
     }}>
       {/* Header */}
       <div style={{
-        background: 'var(--bg-primary)',
-        borderBottom: '1px solid var(--border-primary)',
-        padding: '20px 24px',
-        marginBottom: '32px',
-        borderRadius: '12px'
+        background: '#0c0e12',
+        borderBottom: '1px solid #161a21',
+        padding: '0 28px',
+        height: 60,
+        display: 'flex',
+        alignItems: 'center',
+        marginBottom: '0'
       }}>
         <div style={{ 
-          maxWidth: '800px', 
+          maxWidth: '860px', 
           margin: '0 auto',
+          width: '100%',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center'
         }}>
-          <div>
-            <h1 style={{ margin: '0 0 8px 0', fontSize: '28px', fontWeight: '700' }}>
-              Create New Project ✨
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            <span style={{ fontFamily: "'Bebas Neue','Inter',sans-serif", fontSize: 20, letterSpacing: 3, color: '#f5c842' }}>ScriptEase</span>
+            <span style={{ width: 1, height: 22, background: '#1f2430' }}></span>
+            <h1 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#f0f2f8' }}>
+              New Project
             </h1>
-            <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-              Start your next screenplay masterpiece
-            </p>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <button 
-              className="btn btn-ghost"
-              onClick={toggleTheme}
-              title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-            >
-              {theme === 'light' ? '🌙' : '☀️'}
+          <Link to="/">
+            <button className="btn btn-secondary" style={{ fontSize: 12, padding: '6px 12px' }}>
+              ← Dashboard
             </button>
-            <Link to="/">
-              <button className="btn btn-secondary">
-                ← Back to Dashboard
-              </button>
-            </Link>
-          </div>
+          </Link>
         </div>
       </div>
 
       {/* Form */}
-      <div style={{ maxWidth: '800px', margin: '0 auto' }}>
+      <div style={{ maxWidth: '860px', margin: '0 auto', padding: '32px 28px 60px' }}>
         <div className="create-form" style={{
-          background: 'var(--bg-primary)',
-          padding: '48px',
-          borderRadius: '16px',
-          boxShadow: '0 4px 20px var(--shadow-medium)',
-          border: '1px solid var(--border-primary)'
+          background: '#0f1117',
+          padding: '36px 40px',
+          borderRadius: '14px',
+          boxShadow: '0 20px 60px rgba(0,0,0,0.5)',
+          border: '1px solid #1f2430'
         }}>
           {error && (
             <div style={{
-              background: '#fee',
-              color: '#c33',
-              padding: '16px',
+              background: 'rgba(230,57,70,0.1)',
+              color: '#e63946',
+              padding: '12px 16px',
               borderRadius: '8px',
               marginBottom: '24px',
-              fontSize: '14px',
-              border: '1px solid #fcc'
+              fontSize: '13px',
+              border: '1px solid rgba(230,57,70,0.3)'
             }}>
               {error}
             </div>
@@ -262,16 +255,16 @@ function CreateProject() {
 
         {/* Tips */}
         <div style={{
-          background: 'var(--bg-primary)',
-          padding: '24px',
-          borderRadius: '12px',
-          marginTop: '24px',
-          border: '1px solid var(--border-primary)'
+          background: '#0f1117',
+          padding: '20px 24px',
+          borderRadius: '10px',
+          marginTop: '16px',
+          border: '1px solid #1a1e26'
         }}>
-          <h3 style={{ margin: '0 0 16px 0', color: 'var(--text-primary)' }}>
-            💡 Pro Tips
+          <h3 style={{ margin: '0 0 12px 0', fontSize: 13, color: '#555e72', textTransform: 'uppercase', letterSpacing: 1 }}>
+            Pro Tips
           </h3>
-          <ul style={{ margin: 0, paddingLeft: '20px', color: 'var(--text-secondary)' }}>
+          <ul style={{ margin: 0, paddingLeft: '18px', color: '#555e72', fontSize: 13, lineHeight: 1.7 }}>
             <li>Choose a title that's memorable and reflects your story's tone</li>
             <li>Your logline should capture the main conflict and stakes</li>
             <li>The synopsis can be expanded later as your story develops</li>

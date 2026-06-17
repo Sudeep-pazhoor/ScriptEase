@@ -80,6 +80,13 @@ router.get('/:id', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   try {
+    console.log('Updating project:', req.params.id);
+    console.log('Cast members:', req.body.castMembers?.length || 0);
+    console.log('Crew members:', req.body.crewMembers?.length || 0);
+    console.log('Characters:', req.body.characters?.length || 0);
+    console.log('Locations:', req.body.locations?.length || 0);
+    console.log('Props:', req.body.props?.length || 0);
+    
     const project = await Project.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
       { ...req.body, updatedAt: new Date() },
@@ -90,6 +97,7 @@ router.put('/:id', async (req, res) => {
     }
     res.json(project);
   } catch (err) {
+    console.error('Project update error:', err);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -187,6 +195,89 @@ router.delete('/:id/scenes/:sceneIndex', async (req, res) => {
 });
 
 // Export routes
+// A simple function to parse paragraph blocks and their text/classes from HTML
+function parseHTMLBlocks(html) {
+  if (!html) return [];
+  const blocks = [];
+  
+  // Clean first: if it has page structures, extract nodes from inside page-content-area
+  const pageRegex = /<div\b[^>]*?class=["'][^"']*?page-content-area[^"']*?["'][^>]*?>([\s\S]*?)<\/div>/gi;
+  let pageMatch;
+  let extractedHtml = '';
+  
+  while ((pageMatch = pageRegex.exec(html)) !== null) {
+    extractedHtml += pageMatch[1];
+  }
+  
+  const sourceHtml = extractedHtml || html;
+  
+  // Match elements like <p class="..." ...>...</p> or <div>...</div> or <h1 ...>...</h1> or <li>...</li> or <blockquote ...>...</blockquote>
+  const regex = /<(p|div|h1|h2|h3|blockquote|li)\b([^>]*?)>([\s\S]*?)<\/\1>/gi;
+  let match;
+  while ((match = regex.exec(sourceHtml)) !== null) {
+    const tag = match[1].toLowerCase();
+    const attrs = match[2];
+    let content = match[3];
+    
+    // Extract class attribute
+    const classMatch = attrs.match(/class=["']([^"']*)["']/i);
+    const className = classMatch ? classMatch[1] : '';
+    
+    // Clean content: replace <br> with newlines, strip other HTML tags
+    content = content.replace(/<br\s*\/?>/gi, '\n');
+    content = content.replace(/<[^>]*>/g, ''); // strip all other tags
+    
+    // Decode HTML entities
+    content = content
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'");
+      
+    blocks.push({
+      tag,
+      className,
+      text: content.trim()
+    });
+  }
+  
+  // Fallback if no blocks matched
+  if (blocks.length === 0 && html.trim()) {
+    const cleanText = html
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<p\b[^>]*>/gi, '')
+      .replace(/<\/p>/gi, '\n')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'");
+      
+    cleanText.split('\n').forEach(line => {
+      if (line.trim()) {
+        let className = 'action';
+        if (line.trim() === line.trim().toUpperCase() && line.trim().length < 30) {
+          className = 'character';
+        } else if (line.trim().match(/^(INT\.|EXT\.)/i)) {
+          className = 'scene-heading';
+        }
+        
+        blocks.push({
+          tag: 'p',
+          className,
+          text: line.trim()
+        });
+      }
+    });
+  }
+  
+  return blocks;
+}
+
 router.get('/:id/export/pdf', async (req, res) => {
   try {
     const project = await Project.findOne({ _id: req.params.id, userId: req.user.id });
@@ -198,7 +289,7 @@ router.get('/:id/export/pdf', async (req, res) => {
     let yPosition = 20;
     const pageHeight = 280;
     const margin = 20;
-    const lineHeight = 5;
+    const lineHeight = 6;
     
     // Title page
     doc.setFontSize(24);
@@ -224,138 +315,185 @@ router.get('/:id/export/pdf', async (req, res) => {
     
     // Synopsis
     if (project.synopsis && project.synopsis.trim()) {
-      if (yPosition > pageHeight - 60) {
-        doc.addPage();
-        yPosition = margin;
-      }
-      
-      doc.setFontSize(16);
-      doc.setFont(undefined, 'bold');
-      doc.text('SYNOPSIS', margin, yPosition);
-      yPosition += 20;
-      
-      doc.setFontSize(11);
-      doc.setFont(undefined, 'normal');
-      const synopsisLines = doc.splitTextToSize(project.synopsis, 170);
-      
-      synopsisLines.forEach(line => {
-        if (yPosition > pageHeight - 20) {
-          doc.addPage();
-          yPosition = margin;
-        }
-        doc.text(line, margin, yPosition);
-        yPosition += lineHeight;
-      });
-      yPosition += 20;
-    }
-    
-    // Scenes
-    if (project.scenes && project.scenes.length > 0) {
-      // Add new page for script
       doc.addPage();
       yPosition = margin;
       
       doc.setFontSize(16);
       doc.setFont(undefined, 'bold');
+      doc.text('SYNOPSIS', margin, yPosition);
+      yPosition += 15;
+      
+      const synopsisBlocks = parseHTMLBlocks(project.synopsis);
+      
+      synopsisBlocks.forEach(block => {
+        let fontSize = 11;
+        let isBold = false;
+        let isItalic = false;
+        let leftMargin = margin;
+        let textWidth = 170;
+        
+        if (block.tag === 'h1') {
+          fontSize = 16;
+          isBold = true;
+          yPosition += 5;
+        } else if (block.tag === 'h2') {
+          fontSize = 14;
+          isBold = true;
+          yPosition += 4;
+        } else if (block.tag === 'h3') {
+          fontSize = 12;
+          isBold = true;
+          yPosition += 3;
+        } else if (block.tag === 'blockquote') {
+          fontSize = 11;
+          isItalic = true;
+          leftMargin = margin + 15;
+          textWidth = 140;
+        } else if (block.tag === 'li') {
+          fontSize = 11;
+          leftMargin = margin + 10;
+          textWidth = 160;
+        }
+        
+        doc.setFontSize(fontSize);
+        doc.setFont('Courier', isBold ? 'bold' : (isItalic ? 'italic' : 'normal'));
+        
+        const prefix = block.tag === 'li' ? '• ' : '';
+        const lines = doc.splitTextToSize(prefix + block.text, textWidth);
+        
+        lines.forEach(line => {
+          if (yPosition > pageHeight - 15) {
+            doc.addPage();
+            yPosition = margin;
+          }
+          doc.text(line, leftMargin, yPosition);
+          yPosition += lineHeight;
+        });
+        
+        yPosition += 4;
+      });
+    }
+    
+    // Scenes
+    if (project.scenes && project.scenes.length > 0) {
+      doc.addPage();
+      yPosition = margin;
+      
+      doc.setFontSize(16);
+      doc.setFont('Courier', 'bold');
       doc.text('SCREENPLAY', margin, yPosition);
-      yPosition += 30;
+      yPosition += 20;
       
       project.scenes.forEach((scene, index) => {
-        // Check if we need a new page
-        if (yPosition > pageHeight - 80) {
+        if (yPosition > pageHeight - 40) {
           doc.addPage();
           yPosition = margin;
         }
         
-        // Scene header
         doc.setFontSize(12);
-        doc.setFont(undefined, 'bold');
-        const sceneHeader = `${scene.sceneNumber}. ${scene.intExt}. ${scene.location} - ${scene.timeOfDay}`;
-        doc.text(sceneHeader, margin, yPosition);
-        yPosition += 15;
+        doc.setFont('Courier', 'bold');
+        const sceneHeader = `${scene.sceneNumber}. ${scene.intExt || 'INT'}. ${scene.location || 'LOCATION'} - ${scene.timeOfDay || 'DAY'}`;
+        doc.text(sceneHeader.toUpperCase(), margin, yPosition);
+        yPosition += 10;
         
-        // Scene description if available
         if (scene.description && scene.description.trim()) {
           doc.setFontSize(10);
-          doc.setFont(undefined, 'italic');
+          doc.setFont('Courier', 'italic');
           const descLines = doc.splitTextToSize(`[${scene.description}]`, 170);
           descLines.forEach(line => {
-            if (yPosition > pageHeight - 20) {
+            if (yPosition > pageHeight - 15) {
               doc.addPage();
               yPosition = margin;
             }
             doc.text(line, margin, yPosition);
             yPosition += lineHeight;
           });
+          yPosition += 5;
+        }
+        
+        if (scene.content && scene.content.trim()) {
+          const screenplayBlocks = parseHTMLBlocks(scene.content);
+          
+          screenplayBlocks.forEach(block => {
+            let leftMargin = margin;
+            let textWidth = 170;
+            let align = 'left';
+            let isBold = false;
+            let isItalic = false;
+            let blockType = 'action';
+            
+            if (block.className.includes('scene-heading')) {
+              blockType = 'scene-heading';
+              isBold = true;
+            } else if (block.className.includes('character')) {
+              blockType = 'character';
+              leftMargin = 95;
+              textWidth = 100;
+            } else if (block.className.includes('dialogue')) {
+              blockType = 'dialogue';
+              leftMargin = 68;
+              textWidth = 74;
+            } else if (block.className.includes('parenthetical')) {
+              blockType = 'parenthetical';
+              leftMargin = 80;
+              textWidth = 50;
+              isItalic = true;
+            } else if (block.className.includes('transition')) {
+              blockType = 'transition';
+              leftMargin = 130;
+              textWidth = 60;
+              align = 'right';
+            }
+            
+            doc.setFontSize(12);
+            doc.setFont('Courier', isBold ? 'bold' : (isItalic ? 'italic' : 'normal'));
+            
+            let text = block.text;
+            if (blockType === 'character' || blockType === 'transition' || blockType === 'scene-heading') {
+              text = text.toUpperCase();
+            }
+            
+            const lines = doc.splitTextToSize(text, textWidth);
+            lines.forEach(line => {
+              if (yPosition > pageHeight - 15) {
+                doc.addPage();
+                yPosition = margin;
+              }
+              
+              if (align === 'right') {
+                doc.text(line, 190, yPosition, { align: 'right' });
+              } else {
+                doc.text(line, leftMargin, yPosition);
+              }
+              yPosition += lineHeight;
+            });
+            
+            if (blockType === 'character') {
+              yPosition += 1;
+            } else if (blockType === 'parenthetical') {
+              yPosition += 1;
+            } else if (blockType === 'dialogue') {
+              yPosition += 4;
+            } else {
+              yPosition += 4;
+            }
+          });
+          
           yPosition += 10;
         }
         
-        // Scene content
-        if (scene.content && scene.content.trim()) {
-          doc.setFont(undefined, 'normal');
-          doc.setFontSize(11);
-          
-          // Split content into lines and format for screenplay
-          const contentLines = scene.content.split('\n');
-          
-          contentLines.forEach(line => {
-            if (yPosition > pageHeight - 20) {
-              doc.addPage();
-              yPosition = margin;
-            }
-            
-            // Basic screenplay formatting
-            if (line.trim()) {
-              // Check if line is all caps (likely character name)
-              if (line.trim() === line.trim().toUpperCase() && line.trim().length < 30) {
-                doc.setFont(undefined, 'bold');
-                doc.text(line.trim(), 105, yPosition, { align: 'center' });
-                doc.setFont(undefined, 'normal');
-              }
-              // Check if line starts with parentheses (parenthetical)
-              else if (line.trim().startsWith('(') && line.trim().endsWith(')')) {
-                doc.text(line.trim(), 80, yPosition);
-              }
-              // Check if line is a scene heading
-              else if (line.trim().match(/^(INT\.|EXT\.)/)) {
-                doc.setFont(undefined, 'bold');
-                doc.text(line.trim(), margin, yPosition);
-                doc.setFont(undefined, 'normal');
-              }
-              // Regular dialogue or action
-              else {
-                const wrappedLines = doc.splitTextToSize(line.trim(), 170);
-                wrappedLines.forEach(wrappedLine => {
-                  if (yPosition > pageHeight - 20) {
-                    doc.addPage();
-                    yPosition = margin;
-                  }
-                  doc.text(wrappedLine, margin, yPosition);
-                  yPosition += lineHeight;
-                });
-                yPosition -= lineHeight; // Adjust for the extra increment
-              }
-            }
-            yPosition += lineHeight;
-          });
-          
-          yPosition += 15; // Space between scenes
-        }
-        
-        // Add scene separator
         if (index < project.scenes.length - 1) {
-          if (yPosition > pageHeight - 30) {
+          if (yPosition > pageHeight - 20) {
             doc.addPage();
             yPosition = margin;
           }
-          doc.setDrawColor(200, 200, 200);
+          doc.setDrawColor(220, 220, 220);
           doc.line(margin, yPosition, 190, yPosition);
-          yPosition += 20;
+          yPosition += 10;
         }
       });
     }
     
-    // Add page numbers
     const pageCount = doc.internal.getNumberOfPages();
     for (let i = 1; i <= pageCount; i++) {
       doc.setPage(i);

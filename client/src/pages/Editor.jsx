@@ -16,6 +16,8 @@ import StoryboardPanel from '../components/StoryboardPanel';
 import CatalogPanel from '../components/CatalogPanel';
 import SchedulePanel from '../components/SchedulePanel';
 import BudgetPanel from '../components/BudgetPanel';
+import CastCrewPanel from '../components/CastCrewPanel';
+import ReportsPanel from '../components/ReportsPanel';
 
 function Editor() {
   const { id } = useParams();
@@ -101,7 +103,18 @@ function Editor() {
   }, [project, id, loading]);
 
   const updateProject = (updates) => {
-    setProject(prev => ({ ...prev, ...updates }));
+    console.log('Updating project with:', updates);
+    setProject(prev => {
+      const updated = { ...prev, ...updates };
+      console.log('New project state:', {
+        castMembers: updated.castMembers?.length || 0,
+        crewMembers: updated.crewMembers?.length || 0,
+        characters: updated.characters?.length || 0,
+        locations: updated.locations?.length || 0,
+        props: updated.props?.length || 0
+      });
+      return updated;
+    });
   };
 
   const updateScene = (sceneIndex, updates) => {
@@ -211,7 +224,7 @@ function Editor() {
           onSave={() => updateProject({})}
         />
         
-        <div className="content-area">
+        <div className={`content-area ${['schedule', 'budget', 'catalog', 'cast-crew', 'reports'].includes(activeView) ? 'full-width' : ''}`}>
           <div className="editor-container">
             {activeView === 'script' && (
               <>
@@ -275,16 +288,34 @@ function Editor() {
                 onUpdateProject={updateProject}
               />
             )}
+            
+            {activeView === 'cast-crew' && (
+              <CastCrewPanel
+                project={project}
+                onUpdateProject={updateProject}
+              />
+            )}
+            
+            {activeView === 'reports' && (
+              <ReportsPanel
+                project={project}
+                onUpdateProject={updateProject}
+              />
+            )}
           </div>
           
-          <SidePanel
-            activeTab={sidePanelTab}
-            setActiveTab={setSidePanelTab}
-            scene={project.scenes[activeScene]}
-            project={project}
-            onUpdateScene={(updates) => updateScene(activeScene, updates)}
-            onUpdateProject={updateProject}
-          />
+          {/* Hide SidePanel for certain views */}
+          {!['schedule', 'budget', 'catalog', 'cast-crew', 'reports'].includes(activeView) && (
+            <SidePanel
+              activeTab={sidePanelTab}
+              setActiveTab={setSidePanelTab}
+              scene={project.scenes[activeScene]}
+              project={project}
+              onUpdateScene={(updates) => updateScene(activeScene, updates)}
+              onUpdateProject={updateProject}
+              activeView={activeView}
+            />
+          )}
         </div>
       </div>
     </div>

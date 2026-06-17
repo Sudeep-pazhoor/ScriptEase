@@ -60,6 +60,7 @@ const projectSchema = new mongoose.Schema({
   language: { type: String, required: true },
   genre: { type: String, required: true },
   synopsis: { type: String, default: '' },
+  synopsisNotes: { type: String, default: '' },
   logline: { type: String, default: '' },
   treatment: { type: String, default: '' },
   

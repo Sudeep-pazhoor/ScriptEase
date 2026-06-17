@@ -1,42 +1,60 @@
+/* App-level overrides — keeps index.css as the source of truth */
+
 #root {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  text-align: center;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  text-align: left;
 }
 
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
-}
-.logo:hover {
-  filter: drop-shadow(0 0 2em #646cffaa);
-}
-.logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafbaa);
+/* Google Docs page area always white */
+.document-page,
+.document-page * {
+  background-color: #ffffff;
 }
 
-@keyframes logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+/* Override focus outlines inside editor */
+.google-docs-editor:focus { outline: none !important; }
+.document-page:focus { outline: none !important; }
+*:focus { outline: none; }
+
+/* Registration progress bar animation */
+@keyframes progressAnim {
+  from { width: 0; }
+  to   { width: 100%; }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  a:nth-of-type(2) .logo {
-    animation: logo-spin infinite 20s linear;
-  }
+/* Spinner (used in inline styles on auth pages) */
+@keyframes spin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }
 
-.card {
-  padding: 2em;
+/* Google Docs toolbar — always dark bg */
+.google-docs-toolbar {
+  background: #08090c !important;
+  border-bottom: 1px solid #161a21 !important;
+}
+.toolbar-btn { color: #8a93a8; }
+.toolbar-btn:hover:not(.disabled) { background: #161a21 !important; color: #f0f2f8; }
+.toolbar-select { background: #111318 !important; border-color: #252b37 !important; color: #f0f2f8 !important; }
+
+/* Fullscreen synopsis editor */
+.synopsis-editor-v2.fullscreen-editor {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9999 !important;
+  background: #0c0e12 !important;
 }
 
-.read-the-docs {
-  color: #888;
+/* Panel content scrollbar */
+.panel-content::-webkit-scrollbar { width: 4px; }
+.panel-content::-webkit-scrollbar-thumb { background: #252b37; border-radius: 2px; }
+
+/* Malayalam font */
+.malayalam-text {
+  font-family: 'Noto Sans Malayalam', 'Manjari', 'Chilanka', 'Gayathri', sans-serif !important;
 }
+
+/* Document container background */
+.document-container { background: #111318 !important; }

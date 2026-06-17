@@ -1,324 +1,251 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
+import DocEditor from './DocEditor';
 
+// ── Storyboard Rich-Text Editor ────────────────────────────────
+// Each shot has: image, shotType, cameraAngle, and a rich-text "paper" description.
+// The paper uses the new DocEditor component which properly splits content across pages.
+
+const SHOT_TYPES = [
+  { value: 'extreme-wide',  label: 'Extreme Wide Shot' },
+  { value: 'wide',          label: 'Wide Shot' },
+  { value: 'medium-wide',   label: 'Medium Wide Shot' },
+  { value: 'medium',        label: 'Medium Shot' },
+  { value: 'medium-close',  label: 'Medium Close-up' },
+  { value: 'close',         label: 'Close-up' },
+  { value: 'extreme-close', label: 'Extreme Close-up' },
+];
+
+const CAMERA_ANGLES = [
+  { value: 'eye-level',  label: 'Eye Level' },
+  { value: 'high',       label: 'High Angle' },
+  { value: 'low',        label: 'Low Angle' },
+  { value: 'birds-eye',  label: "Bird's Eye" },
+  { value: 'worms-eye',  label: "Worm's Eye" },
+  { value: 'dutch',      label: 'Dutch Angle' },
+];
+
+// ── Main StoryboardPanel ───────────────────────────────────
 const StoryboardPanel = ({ scenes, activeScene, setActiveScene, onUpdateScene }) => {
   const [selectedShot, setSelectedShot] = useState(null);
-  const [showAddShot, setShowAddShot] = useState(false);
+  const [language, setLanguage]         = useState('English');
+  const [view, setView]                 = useState('grid'); // 'grid' | 'paper'
 
-  const currentScene = scenes[activeScene];
-  const storyboard = currentScene?.storyboard || [];
+  const currentScene  = scenes[activeScene];
+  const storyboard    = currentScene?.storyboard || [];
 
-  const addStoryboardShot = () => {
+  const addShot = () => {
     const newShot = {
-      imageUrl: '',
+      id: Date.now(),
+      imageUrl:    '',
       description: '',
-      shotType: 'medium',
-      cameraAngle: 'eye-level'
+      notes:       '',
+      shotType:    'medium',
+      cameraAngle: 'eye-level',
     };
-    
-    const updatedStoryboard = [...storyboard, newShot];
-    onUpdateScene(activeScene, { storyboard: updatedStoryboard });
-    setSelectedShot(updatedStoryboard.length - 1);
-    setShowAddShot(false);
+    const updated = [...storyboard, newShot];
+    onUpdateScene(activeScene, { storyboard: updated });
+    setSelectedShot(updated.length - 1);
+    setView('paper');
   };
 
-  const updateShot = (shotIndex, updates) => {
-    const updatedStoryboard = storyboard.map((shot, index) =>
-      index === shotIndex ? { ...shot, ...updates } : shot
-    );
-    onUpdateScene(activeScene, { storyboard: updatedStoryboard });
-  };
+  const updateShot = useCallback((shotIndex, updates) => {
+    const updated = storyboard.map((s, i) => i === shotIndex ? { ...s, ...updates } : s);
+    onUpdateScene(activeScene, { storyboard: updated });
+  }, [storyboard, activeScene, onUpdateScene]);
 
   const deleteShot = (shotIndex) => {
-    const updatedStoryboard = storyboard.filter((_, index) => index !== shotIndex);
-    onUpdateScene(activeScene, { storyboard: updatedStoryboard });
+    const updated = storyboard.filter((_, i) => i !== shotIndex);
+    onUpdateScene(activeScene, { storyboard: updated });
     setSelectedShot(null);
+    setView('grid');
   };
 
-  const shotTypes = [
-    { value: 'extreme-wide', label: 'Extreme Wide Shot' },
-    { value: 'wide', label: 'Wide Shot' },
-    { value: 'medium-wide', label: 'Medium Wide Shot' },
-    { value: 'medium', label: 'Medium Shot' },
-    { value: 'medium-close', label: 'Medium Close-up' },
-    { value: 'close', label: 'Close-up' },
-    { value: 'extreme-close', label: 'Extreme Close-up' }
-  ];
-
-  const cameraAngles = [
-    { value: 'eye-level', label: 'Eye Level' },
-    { value: 'high', label: 'High Angle' },
-    { value: 'low', label: 'Low Angle' },
-    { value: 'birds-eye', label: 'Bird\'s Eye' },
-    { value: 'worms-eye', label: 'Worm\'s Eye' },
-    { value: 'dutch', label: 'Dutch Angle' }
-  ];
+  const shot = selectedShot !== null ? storyboard[selectedShot] : null;
 
   return (
-    <div className="editor-main" style={{ padding: '24px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-        <h2>Storyboard - Scene {currentScene?.sceneNumber}</h2>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <select
-            className="form-select"
-            value={activeScene}
-            onChange={(e) => setActiveScene(parseInt(e.target.value))}
-            style={{ width: '200px' }}
-          >
-            {scenes.map((scene, index) => (
-              <option key={index} value={index}>
-                Scene {scene.sceneNumber}: {scene.location}
-              </option>
-            ))}
-          </select>
-          <button 
-            className="btn btn-primary"
-            onClick={() => setShowAddShot(true)}
-          >
-            + Add Shot
-          </button>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+
+      {/* ── Header bar ── */}
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 10,
+        padding: '10px 20px', background: 'var(--bg-primary)',
+        borderBottom: '1px solid var(--border-primary)', flexShrink: 0, flexWrap: 'wrap'
+      }}>
+        <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary)', marginRight: 4 }}>
+          🎬 Storyboard
+        </span>
+
+        {/* Scene selector */}
+        <select className="form-select" value={activeScene}
+          onChange={(e) => { setActiveScene(parseInt(e.target.value)); setSelectedShot(null); setView('grid'); }}
+          style={{ maxWidth: 220 }}
+        >
+          {scenes.map((s, i) => (
+            <option key={i} value={i}>Scene {s.sceneNumber}: {s.location || 'Untitled'}</option>
+          ))}
+        </select>
+
+        {/* View toggle */}
+        <div style={{ display: 'flex', gap: 4 }}>
+          <button className={`btn btn-sm ${view === 'grid' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setView('grid')}>⊞ Shots</button>
+          {shot && (
+            <button className={`btn btn-sm ${view === 'paper' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setView('paper')}>📄 Paper</button>
+          )}
         </div>
+
+        {/* Language toggle */}
+        <select className="toolbar-select" value={language} onChange={(e) => setLanguage(e.target.value)}
+          style={{ marginLeft: 4 }}>
+          <option value="English">English</option>
+          <option value="Malayalam">മലയാളം</option>
+        </select>
+
+        <button className="btn btn-primary btn-sm" onClick={addShot} style={{ marginLeft: 'auto' }}>
+          + Add Shot
+        </button>
       </div>
 
-      <div style={{ display: 'flex', gap: '24px', height: 'calc(100vh - 200px)' }}>
-        {/* Storyboard Grid */}
-        <div style={{ flex: 2, overflowY: 'auto' }}>
-          <div className="storyboard-grid" style={{ 
-            gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
-            gap: '16px'
+      {/* ── Body ── */}
+      <div style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
+
+        {/* Shot grid (always visible in grid view; sidebar in paper view) */}
+        <div style={{
+          width: view === 'paper' ? 220 : '100%',
+          overflowY: 'auto',
+          padding: 16,
+          borderRight: view === 'paper' ? '1px solid var(--border-primary)' : 'none',
+          flexShrink: 0,
+        }}>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: view === 'paper'
+              ? '1fr'
+              : 'repeat(auto-fill, minmax(160px, 1fr))',
+            gap: 12,
           }}>
-            {storyboard.map((shot, index) => (
-              <div
-                key={index}
-                className={`storyboard-item ${selectedShot === index ? 'active' : ''}`}
-                onClick={() => setSelectedShot(index)}
-                style={{
-                  border: selectedShot === index ? '2px solid var(--bg-accent)' : '1px solid var(--border-primary)'
-                }}
+            {storyboard.map((s, i) => (
+              <div key={s.id ?? i}
+                className={`storyboard-item ${selectedShot === i ? 'active' : ''}`}
+                style={{ border: selectedShot === i ? '2px solid var(--gold-bright)' : undefined }}
+                onClick={() => { setSelectedShot(i); setView('paper'); }}
               >
-                <div className="storyboard-thumbnail" style={{ height: '120px' }}>
-                  {shot.imageUrl ? (
-                    <img 
-                      src={shot.imageUrl} 
-                      alt={`Shot ${index + 1}`}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  ) : (
-                    <div>
-                      <div style={{ fontSize: '24px', marginBottom: '8px' }}>🎬</div>
-                      <div style={{ fontSize: '12px' }}>Shot {index + 1}</div>
-                    </div>
-                  )}
+                <div className="storyboard-thumbnail" style={{ height: view === 'paper' ? 70 : 100 }}>
+                  {s.imageUrl
+                    ? <img src={s.imageUrl} alt="" style={{ width:'100%',height:'100%',objectFit:'cover' }} />
+                    : <div style={{ textAlign:'center' }}>
+                        <div style={{ fontSize: 20 }}>🎬</div>
+                        <div style={{ fontSize: 10, marginTop: 4, color:'var(--text-muted)' }}>
+                          Shot {i + 1}
+                        </div>
+                      </div>
+                  }
                 </div>
                 <div className="storyboard-info">
-                  <div className="storyboard-title">
-                    {shot.shotType.replace('-', ' ').toUpperCase()}
+                  <div className="storyboard-title" style={{ fontSize: 11 }}>
+                    {s.shotType?.replace(/-/g,' ').toUpperCase()}
                   </div>
-                  <div className="storyboard-description">
-                    {shot.description || 'No description'}
+                  <div className="storyboard-description" style={{ fontSize: 10 }}>
+                    {s.description || 'No description'}
                   </div>
                 </div>
               </div>
             ))}
-            
-            {/* Add Shot Button */}
-            <div
-              className="storyboard-item"
-              onClick={() => setShowAddShot(true)}
-              style={{
-                border: '2px dashed var(--border-secondary)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                minHeight: '180px'
-              }}
+
+            {/* Add shot card */}
+            <div className="storyboard-item"
+              onClick={addShot}
+              style={{ border:'2px dashed var(--border-secondary)', cursor:'pointer',
+                display:'flex', alignItems:'center', justifyContent:'center',
+                minHeight: view === 'paper' ? 80 : 160 }}
             >
-              <div style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-                <div style={{ fontSize: '32px', marginBottom: '8px' }}>+</div>
-                <div>Add Shot</div>
+              <div style={{ textAlign:'center', color:'var(--text-secondary)' }}>
+                <div style={{ fontSize: 24 }}>+</div>
+                <div style={{ fontSize: 11 }}>Add Shot</div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Shot Details Panel */}
-        {selectedShot !== null && (
-          <div style={{ 
-            flex: 1, 
-            background: 'var(--bg-secondary)', 
-            padding: '20px', 
-            borderRadius: '8px',
-            maxHeight: '100%',
-            overflowY: 'auto'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-              <h3>Shot {selectedShot + 1} Details</h3>
-              <button
-                className="btn btn-ghost btn-sm"
-                onClick={() => deleteShot(selectedShot)}
-                style={{ color: '#dc3545' }}
+        {/* Paper editor + shot details (only in paper view) */}
+        {view === 'paper' && shot && (
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
+
+            {/* Shot meta */}
+            <div style={{
+              display:'flex', gap:10, alignItems:'center', flexWrap:'wrap',
+              padding:'8px 16px', background:'var(--bg-primary)',
+              borderBottom:'1px solid var(--border-primary)', flexShrink: 0
+            }}>
+              <span style={{ fontSize:13, fontWeight:600, color:'var(--text-primary)' }}>
+                Shot {selectedShot + 1}
+              </span>
+
+              <select className="form-select" style={{ maxWidth:180 }}
+                value={shot.shotType || 'medium'}
+                onChange={(e) => updateShot(selectedShot, { shotType: e.target.value })}
               >
-                🗑️ Delete
+                {SHOT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+
+              <select className="form-select" style={{ maxWidth:160 }}
+                value={shot.cameraAngle || 'eye-level'}
+                onChange={(e) => updateShot(selectedShot, { cameraAngle: e.target.value })}
+              >
+                {CAMERA_ANGLES.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}
+              </select>
+
+              <input className="form-input" style={{ maxWidth:260 }}
+                placeholder="Short description…"
+                value={shot.description || ''}
+                onChange={(e) => updateShot(selectedShot, { description: e.target.value })}
+              />
+
+              {/* Image upload */}
+              <input type="file" id={`sb-img-${selectedShot}`} accept="image/*"
+                style={{ display:'none' }}
+                onChange={(e) => {
+                  const file = e.target.files[0];
+                  if (file) updateShot(selectedShot, { imageUrl: URL.createObjectURL(file) });
+                }}
+              />
+              <button className="btn btn-secondary btn-sm"
+                onClick={() => document.getElementById(`sb-img-${selectedShot}`)?.click()}>
+                📷 Image
+              </button>
+
+              {shot.imageUrl && (
+                <button className="btn btn-ghost btn-sm" style={{ color:'#dc3545' }}
+                  onClick={() => updateShot(selectedShot, { imageUrl: '' })}>Remove</button>
+              )}
+
+              <button className="btn btn-ghost btn-sm" style={{ color:'#dc3545', marginLeft:'auto' }}
+                onClick={() => deleteShot(selectedShot)}>
+                🗑 Delete Shot
               </button>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Shot Type</label>
-              <select
-                className="form-select"
-                value={storyboard[selectedShot]?.shotType || 'medium'}
-                onChange={(e) => updateShot(selectedShot, { shotType: e.target.value })}
-              >
-                {shotTypes.map(type => (
-                  <option key={type.value} value={type.value}>
-                    {type.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Camera Angle</label>
-              <select
-                className="form-select"
-                value={storyboard[selectedShot]?.cameraAngle || 'eye-level'}
-                onChange={(e) => updateShot(selectedShot, { cameraAngle: e.target.value })}
-              >
-                {cameraAngles.map(angle => (
-                  <option key={angle.value} value={angle.value}>
-                    {angle.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Description</label>
-              <textarea
-                className="form-input form-textarea"
-                value={storyboard[selectedShot]?.description || ''}
-                onChange={(e) => updateShot(selectedShot, { description: e.target.value })}
-                placeholder="Describe this shot..."
-                rows="4"
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Reference Image</label>
-              <input
-                type="url"
-                className="form-input"
-                value={storyboard[selectedShot]?.imageUrl || ''}
-                onChange={(e) => updateShot(selectedShot, { imageUrl: e.target.value })}
-                placeholder="Image URL or upload"
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Upload Image</label>
-              <input
-                type="file"
-                id="storyboard-upload"
-                accept="image/*"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const file = e.target.files[0];
-                  if (file) {
-                    const imageUrl = URL.createObjectURL(file);
-                    updateShot(selectedShot, { imageUrl });
-                  }
-                }}
-              />
-              <div 
-                style={{
-                  border: '2px dashed var(--border-secondary)',
-                  borderRadius: '6px',
-                  padding: '20px',
-                  textAlign: 'center',
-                  color: 'var(--text-secondary)',
-                  cursor: 'pointer'
-                }}
-                onClick={() => document.getElementById('storyboard-upload').click()}
-              >
-                <div style={{ fontSize: '24px', marginBottom: '8px' }}>📷</div>
-                <div style={{ fontSize: '12px' }}>
-                  Drop image here or click to upload
-                </div>
-                <div style={{ fontSize: '10px', marginTop: '4px', opacity: 0.7 }}>
-                  JPG, PNG, GIF (Max 5MB)
-                </div>
+            {/* Reference image strip */}
+            {shot.imageUrl && (
+              <div style={{ padding:'8px 16px', background:'var(--bg-secondary)', borderBottom:'1px solid var(--border-primary)', flexShrink:0 }}>
+                <img src={shot.imageUrl} alt="reference"
+                  style={{ height:100, borderRadius:4, border:'1px solid var(--border-primary)', objectFit:'cover' }} />
               </div>
-              
-              {storyboard[selectedShot]?.imageUrl && (
-                <div style={{ marginTop: '12px', textAlign: 'center' }}>
-                  <img 
-                    src={storyboard[selectedShot].imageUrl}
-                    alt="Storyboard preview"
-                    style={{ 
-                      maxWidth: '100%', 
-                      maxHeight: '150px', 
-                      borderRadius: '4px',
-                      border: '1px solid var(--border-primary)'
-                    }}
-                  />
-                  <div style={{ marginTop: '8px' }}>
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => updateShot(selectedShot, { imageUrl: '' })}
-                      style={{ color: '#dc3545' }}
-                    >
-                      🗑️ Remove Image
-                    </button>
-                  </div>
-                </div>
-              )}
+            )}
+
+            {/* Rich paper editor */}
+            <div style={{ flex:1, position:'relative', overflow:'hidden', minHeight:0 }}>
+              <DocEditor
+                key={`shot-${selectedShot}`}
+                initialHTML={shot.notes || ''}
+                language={language}
+                onSave={(html) => updateShot(selectedShot, { notes: html })}
+              />
             </div>
           </div>
         )}
       </div>
-
-      {/* Add Shot Modal */}
-      {showAddShot && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0, 0, 0, 0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <div style={{
-            background: 'var(--bg-primary)',
-            padding: '24px',
-            borderRadius: '8px',
-            width: '400px',
-            maxWidth: '90vw'
-          }}>
-            <h3 style={{ marginBottom: '20px' }}>Add New Shot</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>
-              Add a new shot to Scene {currentScene?.sceneNumber}
-            </p>
-            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
-              <button 
-                className="btn btn-secondary"
-                onClick={() => setShowAddShot(false)}
-              >
-                Cancel
-              </button>
-              <button 
-                className="btn btn-primary"
-                onClick={addStoryboardShot}
-              >
-                Add Shot
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

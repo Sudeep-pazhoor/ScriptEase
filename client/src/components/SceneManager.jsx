@@ -65,7 +65,7 @@ const SceneManager = ({ scenes, activeScene, setActiveScene, onAddScene, onDelet
                       padding: '2px'
                     }}
                   >
-                    🗑️
+                    Delete
                   </button>
                 )}
               </div>

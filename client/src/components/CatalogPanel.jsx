@@ -1,107 +1,375 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import axios from 'axios';
 
 const CatalogPanel = ({ project, onUpdateProject }) => {
   const [activeSection, setActiveSection] = useState('characters');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState('saved');
+  const autoSaveRef = useRef(null);
+
+  // Auto-save whenever project prop changes
+  useEffect(() => {
+    if (!project?._id) return;
+    setSaveStatus('saving');
+    if (autoSaveRef.current) clearTimeout(autoSaveRef.current);
+    autoSaveRef.current = setTimeout(async () => {
+      try {
+        await axios.put(`http://localhost:5000/api/projects/${project._id}`, project);
+        setSaveStatus('saved');
+      } catch { setSaveStatus('error'); }
+    }, 1500);
+    return () => { if (autoSaveRef.current) clearTimeout(autoSaveRef.current); };
+  }, [project]);
 
   const sections = [
-    { id: 'characters', label: 'Characters', icon: '👥' },
-    { id: 'locations', label: 'Locations', icon: '📍' },
-    { id: 'props', label: 'Props', icon: '🎭' },
-    { id: 'cast-crew', label: 'Cast & Crew', icon: '🎬' }
+    { id: 'characters', label: 'Characters' },
+    { id: 'locations', label: 'Locations' },
+    { id: 'props', label: 'Props' },
+    { id: 'cast-crew', label: 'Cast & Crew' }
   ];
 
   const [formData, setFormData] = useState({});
 
-  const addNewItem = (type, data) => {
-    const updatedProject = { ...project };
-    
-    switch (type) {
-      case 'characters':
-        updatedProject.characters = [...(project.characters || []), {
-          id: Date.now(),
-          name: data.name || 'New Character',
-          description: data.description || '',
-          age: data.age || '',
-          role: data.role || 'supporting',
-          notes: data.notes || '',
-          imageUrl: data.imageUrl || ''
-        }];
-        break;
-      case 'locations':
-        updatedProject.locations = [...(project.locations || []), {
-          id: Date.now(),
-          name: data.name || 'New Location',
-          description: data.description || '',
-          address: data.address || '',
-          type: data.type || 'location',
-          notes: data.notes || ''
-        }];
-        break;
-      case 'props':
-        updatedProject.props = [...(project.props || []), {
-          id: Date.now(),
-          name: data.name || 'New Prop',
-          description: data.description || '',
-          category: data.category || '',
-          source: data.source || '',
-          notes: data.notes || ''
-        }];
-        break;
-      case 'cast-crew':
-        if (data.type === 'cast') {
-          updatedProject.castMembers = [...(project.castMembers || []), {
+  const addNewItem = async (type, data) => {
+    setIsSaving(true);
+    try {
+      const updatedProject = { ...project };
+      
+      switch (type) {
+        case 'characters':
+          updatedProject.characters = [...(project.characters || []), {
             id: Date.now(),
-            characterId: data.characterId || '',
-            actorName: data.actorName || 'New Actor',
-            contactInfo: data.contactInfo || '',
+            name: data.name || 'New Character',
+            description: data.description || '',
+            age: data.age || '',
+            role: data.role || 'supporting',
+            notes: data.notes || '',
+            imageUrl: data.imageUrl || ''
+          }];
+          break;
+        case 'locations':
+          updatedProject.locations = [...(project.locations || []), {
+            id: Date.now(),
+            name: data.name || 'New Location',
+            description: data.description || '',
+            address: data.address || '',
+            type: data.type || 'location',
             notes: data.notes || ''
           }];
-        } else {
-          updatedProject.crewMembers = [...(project.crewMembers || []), {
+          break;
+        case 'props':
+          updatedProject.props = [...(project.props || []), {
             id: Date.now(),
-            name: data.name || 'New Crew Member',
-            role: data.role || '',
-            email: data.email || '',
-            phone: data.phone || '',
-            department: data.department || '',
+            name: data.name || 'New Prop',
+            description: data.description || '',
+            category: data.category || '',
+            source: data.source || '',
             notes: data.notes || ''
           }];
+          break;
+        case 'cast-crew':
+          if (data.type === 'cast') {
+            // Validate required fields for cast member
+            if (!data.actorName || data.actorName.trim() === '') {
+              throw new Error('Actor name is required');
+            }
+            
+            const newCastMember = {
+              id: Date.now(),
+              characterId: data.characterId || '',
+              actorName: data.actorName.trim(),
+              characterName: data.characterName || '',
+              age: data.age || '',
+              contactInfo: data.contactInfo || '',
+              scheduleStart: data.scheduleStart || '',
+              scheduleEnd: data.scheduleEnd || '',
+              notes: data.notes || ''
+            };
+            
+            console.log('Adding new cast member:', newCastMember);
+            updatedProject.castMembers = [...(project.castMembers || []), newCastMember];
+          } else {
+            // Validate required fields for crew member
+            if (!data.name || data.name.trim() === '') {
+              throw new Error('Crew member name is required');
+            }
+            
+            const newCrewMember = {
+              id: Date.now(),
+              name: data.name.trim(),
+              role: data.role || '',
+              email: data.email || '',
+              phone: data.phone || '',
+              department: data.department || '',
+              scheduleStart: data.scheduleStart || '',
+              scheduleEnd: data.scheduleEnd || '',
+              notes: data.notes || ''
+            };
+            
+            console.log('Adding new crew member:', newCrewMember);
+            updatedProject.crewMembers = [...(project.crewMembers || []), newCrewMember];
+          }
+          break;
+      }
+      
+      // Validate project data before updating
+      const validationErrors = validateProjectData(updatedProject);
+      if (validationErrors.length > 0) {
+        throw new Error(`Validation failed: ${validationErrors.join(', ')}`);
+      }
+      
+      // Update project and trigger save
+      console.log('Updating project with new item:', {
+        type,
+        data,
+        projectId: updatedProject._id,
+        castMembersCount: updatedProject.castMembers?.length || 0,
+        crewMembersCount: updatedProject.crewMembers?.length || 0
+      });
+      
+      // Update project and trigger save
+      onUpdateProject(updatedProject);
+      
+      // Show success message
+      showSaveIndicator('Added successfully!', '#4caf50');
+      
+      setShowAddModal(false);
+      setEditingItem(null);
+      setFormData({});
+      
+      console.log('Item added successfully:', type, data);
+    } catch (error) {
+      console.error('Error adding item:', error);
+      console.error('Error details:', {
+        message: error.message,
+        stack: error.stack,
+        projectData: {
+          _id: project._id,
+          title: project.title,
+          castMembersCount: project.castMembers?.length || 0,
+          crewMembersCount: project.crewMembers?.length || 0
         }
-        break;
+      });
+      showSaveIndicator(`Failed to add item: ${error.message}`, '#f44336');
+    } finally {
+      setIsSaving(false);
     }
-    
-    onUpdateProject(updatedProject);
-    setShowAddModal(false);
-    setEditingItem(null);
-    setFormData({});
   };
 
-  const deleteItem = (type, id) => {
+  const deleteItem = async (type, id) => {
     if (!window.confirm('Are you sure you want to delete this item?')) return;
     
-    const updatedProject = { ...project };
+    try {
+      const updatedProject = { ...project };
+      
+      switch (type) {
+        case 'characters':
+          updatedProject.characters = (project.characters || []).filter(item => item.id !== id);
+          break;
+        case 'locations':
+          updatedProject.locations = (project.locations || []).filter(item => item.id !== id);
+          break;
+        case 'props':
+          updatedProject.props = (project.props || []).filter(item => item.id !== id);
+          break;
+        case 'cast':
+          updatedProject.castMembers = (project.castMembers || []).filter(item => item.id !== id);
+          break;
+        case 'crew':
+          updatedProject.crewMembers = (project.crewMembers || []).filter(item => item.id !== id);
+          break;
+      }
+      
+      // Update project and trigger save
+      onUpdateProject(updatedProject);
+      
+      // Show success message
+      showSaveIndicator('Deleted successfully!', '#4caf50');
+      
+      console.log('Item deleted successfully:', type, id);
+    } catch (error) {
+      console.error('Error deleting item:', error);
+      showSaveIndicator('Failed to delete item', '#f44336');
+    }
+  };
+
+  const editItem = (type, item) => {
+    setFormData(item);
+    setEditingItem({ type, id: item.id, data: item });
+    setShowAddModal(true);
+  };
+
+  const updateItem = async (type, id, data) => {
+    setIsSaving(true);
+    try {
+      const updatedProject = { ...project };
+      
+      switch (type) {
+        case 'characters':
+          updatedProject.characters = (project.characters || []).map(item => 
+            item.id === id ? { ...item, ...data } : item
+          );
+          break;
+        case 'locations':
+          updatedProject.locations = (project.locations || []).map(item => 
+            item.id === id ? { ...item, ...data } : item
+          );
+          break;
+        case 'props':
+          updatedProject.props = (project.props || []).map(item => 
+            item.id === id ? { ...item, ...data } : item
+          );
+          break;
+        case 'cast':
+          updatedProject.castMembers = (project.castMembers || []).map(item => 
+            item.id === id ? { ...item, ...data } : item
+          );
+          break;
+        case 'crew':
+          updatedProject.crewMembers = (project.crewMembers || []).map(item => 
+            item.id === id ? { ...item, ...data } : item
+          );
+          break;
+      }
+      
+      // Update project and trigger save
+      onUpdateProject(updatedProject);
+      
+      // Show success message
+      showSaveIndicator('Updated successfully!', '#4caf50');
+      
+      setShowAddModal(false);
+      setEditingItem(null);
+      setFormData({});
+      
+      console.log('Item updated successfully:', type, id, data);
+    } catch (error) {
+      console.error('Error updating item:', error);
+      showSaveIndicator('Failed to update item', '#f44336');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Helper function to validate project data
+  const validateProjectData = (projectData) => {
+    const errors = [];
     
-    switch (type) {
-      case 'characters':
-        updatedProject.characters = (project.characters || []).filter(item => item.id !== id);
-        break;
-      case 'locations':
-        updatedProject.locations = (project.locations || []).filter(item => item.id !== id);
-        break;
-      case 'props':
-        updatedProject.props = (project.props || []).filter(item => item.id !== id);
-        break;
-      case 'cast':
-        updatedProject.castMembers = (project.castMembers || []).filter(item => item.id !== id);
-        break;
-      case 'crew':
-        updatedProject.crewMembers = (project.crewMembers || []).filter(item => item.id !== id);
-        break;
+    if (!projectData._id) {
+      errors.push('Project ID is missing');
     }
     
-    onUpdateProject(updatedProject);
+    if (!projectData.title) {
+      errors.push('Project title is required');
+    }
+    
+    // Check cast members structure
+    if (projectData.castMembers) {
+      projectData.castMembers.forEach((member, index) => {
+        if (!member.actorName) {
+          errors.push(`Cast member ${index + 1}: Actor name is required`);
+        }
+        if (!member.id) {
+          errors.push(`Cast member ${index + 1}: ID is missing`);
+        }
+      });
+    }
+    
+    // Check crew members structure
+    if (projectData.crewMembers) {
+      projectData.crewMembers.forEach((member, index) => {
+        if (!member.name) {
+          errors.push(`Crew member ${index + 1}: Name is required`);
+        }
+        if (!member.id) {
+          errors.push(`Crew member ${index + 1}: ID is missing`);
+        }
+      });
+    }
+    
+    return errors;
+  };
+
+  // Helper function to show save indicators
+  const showSaveIndicator = (message, color) => {
+    // Remove any existing indicators
+    const existingIndicators = document.querySelectorAll('.save-indicator');
+    existingIndicators.forEach(indicator => indicator.remove());
+    
+    const saveIndicator = document.createElement('div');
+    saveIndicator.className = 'save-indicator';
+    saveIndicator.textContent = message;
+    saveIndicator.style.cssText = `
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: ${color};
+      color: white;
+      padding: 8px 16px;
+      border-radius: 4px;
+      z-index: 10000;
+      font-size: 14px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      animation: slideIn 0.3s ease-out;
+    `;
+    
+    document.body.appendChild(saveIndicator);
+    setTimeout(() => {
+      if (saveIndicator.parentNode) {
+        saveIndicator.remove();
+      }
+    }, 3000);
+  };
+
+  const handleSubmit = async () => {
+    try {
+      console.log('Submitting form:', {
+        activeSection,
+        formData,
+        editingItem: editingItem ? { type: editingItem.type, id: editingItem.id } : null
+      });
+      
+      if (editingItem) {
+        await updateItem(editingItem.type, editingItem.id, formData);
+      } else {
+        await addNewItem(activeSection, formData);
+      }
+    } catch (error) {
+      console.error('Submit error:', error);
+      showSaveIndicator(`Operation failed: ${error.message}`, '#f44336');
+    }
+  };
+
+  // Manual save function with better error handling
+  const handleManualSave = async () => {
+    try {
+      console.log('Manual save initiated for project:', project._id);
+      
+      if (!project._id) {
+        throw new Error('Project ID is missing');
+      }
+      
+      const response = await axios.put(`http://localhost:5000/api/projects/${project._id}`, project);
+      console.log('Manual save response:', response.status);
+      
+      showSaveIndicator('All data saved successfully!', '#4caf50');
+      console.log('Manual save completed');
+    } catch (error) {
+      console.error('Manual save error:', error);
+      
+      let errorMessage = 'Failed to save data';
+      if (error.response) {
+        errorMessage = `Save failed: ${error.response.status} - ${error.response.data?.message || error.response.statusText}`;
+      } else if (error.request) {
+        errorMessage = 'Save failed: No response from server';
+      } else {
+        errorMessage = `Save failed: ${error.message}`;
+      }
+      
+      showSaveIndicator(errorMessage, '#f44336');
+    }
   };
 
   const renderCharacters = () => (
@@ -114,20 +382,18 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
               <div style={{ display: 'flex', gap: '4px' }}>
                 <button 
                   className="btn btn-ghost btn-sm"
-                  onClick={() => {
-                    setFormData(character);
-                    setEditingItem({ type: 'characters', id: character.id, data: character });
-                    setShowAddModal(true);
-                  }}
+                  onClick={() => editItem('characters', character)}
+                  title="Edit character"
                 >
-                  ✏️
+                  Edit
                 </button>
                 <button 
                   className="btn btn-ghost btn-sm"
                   onClick={() => deleteItem('characters', character.id)}
                   style={{ color: '#dc3545' }}
+                  title="Delete character"
                 >
-                  🗑️
+                  Delete
                 </button>
               </div>
             </div>
@@ -173,16 +439,18 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
               <div style={{ display: 'flex', gap: '4px' }}>
                 <button 
                   className="btn btn-ghost btn-sm"
-                  onClick={() => setEditingItem({ type: 'locations', index, data: location })}
+                  onClick={() => editItem('locations', location)}
+                  title="Edit location"
                 >
-                  ✏️
+                  Edit
                 </button>
                 <button 
                   className="btn btn-ghost btn-sm"
-                  onClick={() => deleteItem('locations', index)}
+                  onClick={() => deleteItem('locations', location.id)}
                   style={{ color: '#dc3545' }}
+                  title="Delete location"
                 >
-                  🗑️
+                  Delete
                 </button>
               </div>
             </div>
@@ -202,7 +470,7 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
             
             {location.address && (
               <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                📍 {location.address}
+                Address: {location.address}
               </p>
             )}
             
@@ -233,16 +501,18 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
               <div style={{ display: 'flex', gap: '4px' }}>
                 <button 
                   className="btn btn-ghost btn-sm"
-                  onClick={() => setEditingItem({ type: 'props', index, data: prop })}
+                  onClick={() => editItem('props', prop)}
+                  title="Edit prop"
                 >
-                  ✏️
+                  Edit
                 </button>
                 <button 
                   className="btn btn-ghost btn-sm"
-                  onClick={() => deleteItem('props', index)}
+                  onClick={() => deleteItem('props', prop.id)}
                   style={{ color: '#dc3545' }}
+                  title="Delete prop"
                 >
-                  🗑️
+                  Delete
                 </button>
               </div>
             </div>
@@ -308,7 +578,7 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
                     justifyContent: 'center',
                     fontSize: '20px'
                   }}>
-                    {!cast.imageUrl && '👤'}
+                    {!cast.imageUrl && 'C'}
                   </div>
                   <div>
                     <h4 style={{ margin: 0, color: 'var(--text-primary)' }}>{cast.actorName}</h4>
@@ -320,20 +590,18 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
                 <div style={{ display: 'flex', gap: '4px' }}>
                   <button 
                     className="btn btn-ghost btn-sm"
-                    onClick={() => {
-                      setFormData({ ...cast, type: 'cast' });
-                      setEditingItem({ type: 'cast', id: cast.id, data: cast });
-                      setShowAddModal(true);
-                    }}
+                    onClick={() => editItem('cast', { ...cast, type: 'cast' })}
+                    title="Edit cast member"
                   >
-                    ✏️
+                    Edit
                   </button>
                   <button 
                     className="btn btn-ghost btn-sm"
                     onClick={() => deleteItem('cast', cast.id)}
                     style={{ color: '#dc3545' }}
+                    title="Delete cast member"
                   >
-                    🗑️
+                    Delete
                   </button>
                 </div>
               </div>
@@ -344,13 +612,13 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
               
               {cast.contactInfo && (
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                  📞 {cast.contactInfo}
+                  Contact: {cast.contactInfo}
                 </div>
               )}
               
               {cast.scheduleStart && cast.scheduleEnd && (
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                  📅 {cast.scheduleStart} - {cast.scheduleEnd}
+                  Schedule: {cast.scheduleStart} - {cast.scheduleEnd}
                 </div>
               )}
               
@@ -394,7 +662,7 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
                     justifyContent: 'center',
                     fontSize: '20px'
                   }}>
-                    {!crew.imageUrl && '👷'}
+                    {!crew.imageUrl && 'W'}
                   </div>
                   <div>
                     <h4 style={{ margin: 0, color: 'var(--text-primary)' }}>{crew.name}</h4>
@@ -406,39 +674,37 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
                 <div style={{ display: 'flex', gap: '4px' }}>
                   <button 
                     className="btn btn-ghost btn-sm"
-                    onClick={() => {
-                      setFormData({ ...crew, type: 'crew' });
-                      setEditingItem({ type: 'crew', id: crew.id, data: crew });
-                      setShowAddModal(true);
-                    }}
+                    onClick={() => editItem('crew', { ...crew, type: 'crew' })}
+                    title="Edit crew member"
                   >
-                    ✏️
+                    Edit
                   </button>
                   <button 
                     className="btn btn-ghost btn-sm"
                     onClick={() => deleteItem('crew', crew.id)}
                     style={{ color: '#dc3545' }}
+                    title="Delete crew member"
                   >
-                    🗑️
+                    Delete
                   </button>
                 </div>
               </div>
               
               {crew.email && (
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                  📧 {crew.email}
+                  Email: {crew.email}
                 </div>
               )}
               
               {crew.phone && (
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                  📞 {crew.phone}
+                  Phone: {crew.phone}
                 </div>
               )}
               
               {crew.scheduleStart && crew.scheduleEnd && (
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                  📅 {crew.scheduleStart} - {crew.scheduleEnd}
+                  Schedule: {crew.scheduleStart} - {crew.scheduleEnd}
                 </div>
               )}
               
@@ -457,10 +723,22 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
   return (
     <div className="editor-main" style={{ padding: '24px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-        <h2>Production Catalog</h2>
-        <button 
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <h2>Production Catalog</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <div style={{ width: 7, height: 7, borderRadius: '50%', background: saveStatus === 'saved' ? '#4ade80' : saveStatus === 'saving' ? '#f5c842' : '#e63946' }}></div>
+            <span style={{ fontSize: 11, color: saveStatus === 'saved' ? '#4ade80' : saveStatus === 'saving' ? '#f5c842' : '#e63946', fontWeight: 500 }}>
+              {saveStatus === 'saved' ? 'Saved' : saveStatus === 'saving' ? 'Saving…' : 'Save failed'}
+            </span>
+          </div>
+        </div>
+        <button
           className="btn btn-primary"
-          onClick={() => setShowAddModal(true)}
+          onClick={() => {
+            setFormData({});
+            setEditingItem(null);
+            setShowAddModal(true);
+          }}
         >
           + Add {sections.find(s => s.id === activeSection)?.label.slice(0, -1)}
         </button>
@@ -473,7 +751,6 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
             className={`panel-tab ${activeSection === section.id ? 'active' : ''}`}
             onClick={() => setActiveSection(section.id)}
           >
-            <span style={{ marginRight: '8px' }}>{section.icon}</span>
             {section.label}
           </button>
         ))}
@@ -510,7 +787,11 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
             overflowY: 'auto'
           }}>
             <h3 style={{ marginBottom: '20px' }}>
-              {editingItem ? 'Edit' : 'Add'} {sections.find(s => s.id === activeSection)?.label.slice(0, -1)}
+              {editingItem ? 'Edit' : 'Add'} {
+                activeSection === 'cast-crew' 
+                  ? (formData.type === 'cast' ? 'Cast Member' : formData.type === 'crew' ? 'Crew Member' : 'Cast & Crew Member')
+                  : sections.find(s => s.id === activeSection)?.label.slice(0, -1)
+              }
             </h3>
             
             {/* Dynamic Form Content */}
@@ -679,6 +960,30 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
                     placeholder="Additional notes"
                     rows="2"
                   />
+                </div>
+              </div>
+            )}
+
+            {activeSection === 'cast-crew' && !formData.type && (
+              <div>
+                <div className="form-group">
+                  <label className="form-label">Select Type</label>
+                  <div className="type-selection-buttons">
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setFormData({ ...formData, type: 'cast' })}
+                    >
+                      Cast Member
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setFormData({ ...formData, type: 'crew' })}
+                    >
+                      Crew Member
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -865,10 +1170,16 @@ const CatalogPanel = ({ project, onUpdateProject }) => {
               </button>
               <button 
                 className="btn btn-primary"
-                onClick={() => addNewItem(activeSection, formData)}
-                disabled={!formData.name}
+                onClick={handleSubmit}
+                disabled={
+                  isSaving ||
+                  (activeSection === 'cast-crew' && !formData.type) ||
+                  (activeSection === 'cast-crew' && formData.type === 'cast' && !formData.actorName) ||
+                  (activeSection === 'cast-crew' && formData.type === 'crew' && !formData.name) ||
+                  (activeSection !== 'cast-crew' && !formData.name)
+                }
               >
-                {editingItem ? 'Update' : 'Add'}
+                {isSaving ? 'Saving...' : (editingItem ? 'Update' : 'Add')}
               </button>
             </div>
           </div>

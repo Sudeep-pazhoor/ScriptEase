@@ -10,10 +10,16 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     if (token) {
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      // Validate token on app load
       axios.get('http://localhost:5000/api/auth/verify')
         .then(res => setUser(res.data.user))
-        .catch(() => logout());
+        .catch(() => {
+          setToken(null);
+          setUser(null);
+          localStorage.removeItem('token');
+          delete axios.defaults.headers.common['Authorization'];
+        });
+    } else {
+      delete axios.defaults.headers.common['Authorization'];
     }
   }, [token]);
 
@@ -21,6 +27,7 @@ export const AuthProvider = ({ children }) => {
     setToken(token);
     setUser(userData);
     localStorage.setItem('token', token);
+    axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
   };
 
   const logout = () => {

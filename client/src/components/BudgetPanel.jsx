@@ -1,445 +1,289 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import axios from 'axios';
+
+const CATEGORIES = [
+  { id: 'cast',      label: 'Cast',            color: '#f5c842' },
+  { id: 'crew',      label: 'Crew',            color: '#00c2c7' },
+  { id: 'equipment', label: 'Equipment',       color: '#a78bfa' },
+  { id: 'location',  label: 'Location',        color: '#4ade80' },
+  { id: 'props',     label: 'Props',           color: '#fb923c' },
+  { id: 'costume',   label: 'Costume',         color: '#f472b6' },
+  { id: 'makeup',    label: 'Makeup',          color: '#e879f9' },
+  { id: 'transport', label: 'Transport',       color: '#38bdf8' },
+  { id: 'food',      label: 'Food & Catering', color: '#86efac' },
+  { id: 'post',      label: 'Post-Production', color: '#fbbf24' },
+  { id: 'misc',      label: 'Miscellaneous',   color: '#94a3b8' },
+];
+
+const EMPTY_ITEM = {
+  name: '', category: 'cast', date: '',
+  isRental: false, amount: '', notes: ''
+};
+
+const getCat = (id) => CATEGORIES.find(c => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
 
 const BudgetPanel = ({ project, onUpdateProject }) => {
   const [budgetItems, setBudgetItems] = useState(project?.budget || []);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newItem, setNewItem] = useState({
-    name: '',
-    category: 'cast',
-    date: '',
-    isRental: false,
-    amount: 0,
-    currency: '₹',
-    notes: ''
-  });
+  const [saveStatus, setSaveStatus]   = useState('saved');
+  const [showModal, setShowModal]     = useState(false);
+  const [editItem, setEditItem]       = useState(null);   // null = add mode
+  const [form, setForm]               = useState(EMPTY_ITEM);
+  const autoSaveRef = useRef(null);
 
-  const categories = [
-    { id: 'cast', label: 'Cast', icon: '👥' },
-    { id: 'crew', label: 'Crew', icon: '🎬' },
-    { id: 'equipment', label: 'Equipment', icon: '📹' },
-    { id: 'location', label: 'Location', icon: '📍' },
-    { id: 'props', label: 'Props', icon: '🎭' },
-    { id: 'costume', label: 'Costume', icon: '👗' },
-    { id: 'makeup', label: 'Makeup', icon: '💄' },
-    { id: 'transport', label: 'Transport', icon: '🚗' },
-    { id: 'food', label: 'Food & Catering', icon: '🍽️' },
-    { id: 'post', label: 'Post-Production', icon: '🎞️' },
-    { id: 'misc', label: 'Miscellaneous', icon: '📦' }
-  ];
+  /* ── Auto-save ──────────────────────────── */
+  useEffect(() => {
+    if (!project?._id) return;
+    setSaveStatus('saving');
+    if (autoSaveRef.current) clearTimeout(autoSaveRef.current);
+    autoSaveRef.current = setTimeout(async () => {
+      try {
+        await axios.put(`http://localhost:5000/api/projects/${project._id}`, project);
+        setSaveStatus('saved');
+      } catch { setSaveStatus('error'); }
+    }, 1500);
+    return () => clearTimeout(autoSaveRef.current);
+  }, [project]);
 
-  const addBudgetItem = () => {
-    const updatedBudget = [...budgetItems, { ...newItem, id: Date.now() }];
-    setBudgetItems(updatedBudget);
-    onUpdateProject({ ...project, budget: updatedBudget });
-    setNewItem({
-      name: '',
-      category: 'cast',
-      date: '',
-      isRental: false,
-      amount: 0,
-      currency: '₹',
-      notes: ''
-    });
-    setShowAddModal(false);
+  /* ── Helpers ────────────────────────────── */
+  const pushUpdate = (items) => {
+    setBudgetItems(items);
+    onUpdateProject({ ...project, budget: items });
   };
 
-  const updateBudgetItem = (id, updates) => {
-    const updatedBudget = budgetItems.map(item =>
-      item.id === id ? { ...item, ...updates } : item
-    );
-    setBudgetItems(updatedBudget);
-    onUpdateProject({ ...project, budget: updatedBudget });
-  };
+  const openAdd = () => { setForm(EMPTY_ITEM); setEditItem(null); setShowModal(true); };
+  const openEdit = (item) => { setForm({ ...item }); setEditItem(item.id); setShowModal(true); };
 
-  const deleteBudgetItem = (id) => {
-    if (window.confirm('Are you sure you want to delete this budget item?')) {
-      const updatedBudget = budgetItems.filter(item => item.id !== id);
-      setBudgetItems(updatedBudget);
-      onUpdateProject({ ...project, budget: updatedBudget });
+  const handleSave = () => {
+    if (!form.name.trim()) return;
+    if (editItem !== null) {
+      pushUpdate(budgetItems.map(i => i.id === editItem ? { ...i, ...form } : i));
+    } else {
+      pushUpdate([...budgetItems, { ...form, id: Date.now(), amount: parseFloat(form.amount) || 0 }]);
     }
+    setShowModal(false);
   };
 
-  const getTotalBudget = () => {
-    return budgetItems.reduce((total, item) => total + (parseFloat(item.amount) || 0), 0);
+  const handleDelete = (id) => {
+    if (!window.confirm('Delete this budget item?')) return;
+    pushUpdate(budgetItems.filter(i => i.id !== id));
   };
 
-  const getBudgetByCategory = () => {
-    const categoryTotals = {};
-    categories.forEach(cat => {
-      categoryTotals[cat.id] = budgetItems
-        .filter(item => item.category === cat.id)
-        .reduce((total, item) => total + (parseFloat(item.amount) || 0), 0);
-    });
-    return categoryTotals;
-  };
+  const total = budgetItems.reduce((s, i) => s + (parseFloat(i.amount) || 0), 0);
 
-  const getCategoryIcon = (categoryId) => {
-    return categories.find(cat => cat.id === categoryId)?.icon || '📦';
-  };
+  /* ── Category totals for summary ────────── */
+  const catTotals = CATEGORIES.map(c => ({
+    ...c,
+    total: budgetItems.filter(i => i.category === c.id).reduce((s, i) => s + (parseFloat(i.amount) || 0), 0),
+  })).filter(c => c.total > 0);
 
-  const getCategoryLabel = (categoryId) => {
-    return categories.find(cat => cat.id === categoryId)?.label || 'Unknown';
-  };
+  const saveColor = { saved: '#4ade80', saving: '#f5c842', error: '#e63946' }[saveStatus];
 
   return (
-    <div className="budget-panel" style={{ padding: '24px', height: '100%', overflow: 'auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-        <h2>Budget Management</h2>
-        <button 
-          className="btn btn-primary"
-          onClick={() => setShowAddModal(true)}
-        >
-          + Add Budget Item
-        </button>
+    <div style={S.root}>
+
+      {/* ── Header ───────────────────────────── */}
+      <div style={S.header}>
+        <div style={S.headerLeft}>
+          <h2 style={S.title}>Budget</h2>
+          <div style={S.savePill}>
+            <div style={{ ...S.saveDot, background: saveColor }}></div>
+            <span style={{ color: saveColor, fontSize: 12, fontWeight: 600 }}>
+              {saveStatus === 'saved' ? 'Saved' : saveStatus === 'saving' ? 'Saving…' : 'Error'}
+            </span>
+          </div>
+        </div>
+        <button style={S.addBtn} onClick={openAdd}>+ Add Item</button>
       </div>
 
-      {/* Budget Summary */}
-      <div style={{ 
-        display: 'grid', 
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
-        gap: '16px',
-        marginBottom: '32px'
-      }}>
-        <div style={{ 
-          background: 'var(--bg-primary)', 
-          padding: '20px', 
-          borderRadius: '8px',
-          textAlign: 'center',
-          border: '2px solid var(--bg-accent)',
-          boxShadow: '0 4px 12px var(--shadow-medium)'
-        }}>
-          <div style={{ fontSize: '28px', fontWeight: '700', color: 'var(--bg-accent)' }}>
-            ₹{getTotalBudget().toLocaleString()}
-          </div>
-          <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-            Total Budget
-          </div>
+      {/* ── Summary cards ────────────────────── */}
+      <div style={S.summaryRow}>
+        <div style={S.summaryCard}>
+          <div style={S.summaryValue}>₹{total.toLocaleString()}</div>
+          <div style={S.summaryLabel}>Total Budget</div>
         </div>
-        
-        <div style={{ 
-          background: 'var(--bg-primary)', 
-          padding: '20px', 
-          borderRadius: '8px',
-          textAlign: 'center',
-          border: '1px solid var(--border-primary)'
-        }}>
-          <div style={{ fontSize: '24px', fontWeight: '700', color: '#28a745' }}>
-            {budgetItems.length}
-          </div>
-          <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-            Budget Items
-          </div>
+        <div style={S.summaryCard}>
+          <div style={S.summaryValue}>{budgetItems.length}</div>
+          <div style={S.summaryLabel}>Line Items</div>
         </div>
-        
-        <div style={{ 
-          background: 'var(--bg-primary)', 
-          padding: '20px', 
-          borderRadius: '8px',
-          textAlign: 'center',
-          border: '1px solid var(--border-primary)'
-        }}>
-          <div style={{ fontSize: '24px', fontWeight: '700', color: '#ffc107' }}>
-            {budgetItems.filter(item => item.isRental).length}
-          </div>
-          <div style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-            Rental Items
-          </div>
+        <div style={S.summaryCard}>
+          <div style={S.summaryValue}>{budgetItems.filter(i => i.isRental).length}</div>
+          <div style={S.summaryLabel}>Rentals</div>
+        </div>
+        <div style={S.summaryCard}>
+          <div style={S.summaryValue}>{catTotals.length}</div>
+          <div style={S.summaryLabel}>Categories</div>
         </div>
       </div>
 
-      {/* Category Breakdown */}
-      <div style={{ marginBottom: '32px' }}>
-        <h3 style={{ marginBottom: '16px' }}>Budget by Category</h3>
-        <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', 
-          gap: '12px'
-        }}>
-          {Object.entries(getBudgetByCategory()).map(([categoryId, amount]) => (
-            amount > 0 && (
-              <div key={categoryId} style={{
-                background: 'var(--bg-secondary)',
-                padding: '12px',
-                borderRadius: '6px',
-                textAlign: 'center',
-                border: '1px solid var(--border-primary)'
-              }}>
-                <div style={{ fontSize: '18px', marginBottom: '4px' }}>
-                  {getCategoryIcon(categoryId)}
-                </div>
-                <div style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)' }}>
-                  ₹{amount.toLocaleString()}
-                </div>
-                <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                  {getCategoryLabel(categoryId)}
-                </div>
-              </div>
-            )
+      {/* ── Category breakdown pills ─────────── */}
+      {catTotals.length > 0 && (
+        <div style={S.catBreakdown}>
+          {catTotals.map(c => (
+            <div key={c.id} style={{ ...S.catPill, borderColor: c.color + '55' }}>
+              <div style={{ ...S.catDot, background: c.color }}></div>
+              <span style={S.catName}>{c.label}</span>
+              <span style={{ ...S.catAmt, color: c.color }}>₹{c.total.toLocaleString()}</span>
+            </div>
           ))}
         </div>
-      </div>
+      )}
 
-      {/* Budget Table */}
-      <div style={{ 
-        background: 'var(--bg-primary)', 
-        borderRadius: '8px', 
-        overflow: 'hidden',
-        boxShadow: '0 2px 8px var(--shadow-light)'
-      }}>
-        {/* Table Header */}
-        <div style={{ 
-          display: 'grid', 
-          gridTemplateColumns: '200px 120px 120px 100px 120px 80px 60px',
-          gap: '1px',
-          background: 'var(--bg-accent)',
-          color: 'var(--text-accent)',
-          fontWeight: '600',
-          fontSize: '12px'
-        }}>
-          <div style={{ padding: '12px 8px' }}>Item / Name</div>
-          <div style={{ padding: '12px 8px' }}>Category</div>
-          <div style={{ padding: '12px 8px' }}>Date</div>
-          <div style={{ padding: '12px 8px' }}>Type</div>
-          <div style={{ padding: '12px 8px' }}>Amount</div>
-          <div style={{ padding: '12px 8px' }}>Notes</div>
-          <div style={{ padding: '12px 8px' }}>Actions</div>
+      {/* ── Items list ───────────────────────── */}
+      {budgetItems.length === 0 ? (
+        <div style={S.empty}>
+          <div style={S.emptyIcon}>💰</div>
+          <p style={S.emptyTitle}>No budget items yet</p>
+          <p style={S.emptyText}>Click "Add Item" to start tracking your production expenses.</p>
+          <button style={S.addBtn} onClick={openAdd}>+ Add First Item</button>
         </div>
-
-        {/* Table Body */}
-        {budgetItems.length === 0 ? (
-          <div style={{ 
-            padding: '40px', 
-            textAlign: 'center', 
-            color: 'var(--text-secondary)',
-            background: 'var(--bg-primary)'
-          }}>
-            <div style={{ fontSize: '48px', marginBottom: '16px' }}>💰</div>
-            <h3>No budget items yet</h3>
-            <p>Add your first budget item to start tracking expenses.</p>
+      ) : (
+        <div style={S.list}>
+          {/* Column headers */}
+          <div style={S.listHeader}>
+            <span style={{ flex: 3 }}>Item / Name</span>
+            <span style={{ flex: 2 }}>Category</span>
+            <span style={{ flex: 2 }}>Date</span>
+            <span style={{ flex: 1.5 }}>Type</span>
+            <span style={{ flex: 2 }}>Amount</span>
+            <span style={{ flex: 3 }}>Notes</span>
+            <span style={{ flex: 1.2, textAlign: 'right' }}>Actions</span>
           </div>
-        ) : (
-          budgetItems.map((item, index) => (
-            <div 
-              key={item.id}
-              style={{ 
-                display: 'grid', 
-                gridTemplateColumns: '200px 120px 120px 100px 120px 80px 60px',
-                gap: '1px',
-                background: index % 2 === 0 ? 'var(--bg-primary)' : 'var(--bg-secondary)',
-                fontSize: '12px',
-                borderBottom: '1px solid var(--border-primary)'
-              }}
-            >
-              <div style={{ padding: '12px 8px' }}>
+
+          {budgetItems.map((item, idx) => {
+            const cat = getCat(item.category);
+            return (
+              <div key={item.id} style={{ ...S.row, background: idx % 2 === 0 ? '#13161e' : '#0f1117' }}>
+                {/* Name */}
+                <div style={{ flex: 3 }}>
+                  <span style={S.rowName}>{item.name || '—'}</span>
+                </div>
+                {/* Category */}
+                <div style={{ flex: 2 }}>
+                  <span style={{ ...S.catBadge, color: cat.color, background: cat.color + '18', borderColor: cat.color + '44' }}>
+                    {cat.label}
+                  </span>
+                </div>
+                {/* Date */}
+                <div style={{ flex: 2, color: '#8a93a8', fontSize: 13 }}>
+                  {item.date || '—'}
+                </div>
+                {/* Type */}
+                <div style={{ flex: 1.5 }}>
+                  <span style={{ ...S.typeBadge, ...(item.isRental ? S.rentalBadge : S.purchaseBadge) }}>
+                    {item.isRental ? 'Rental' : 'Purchase'}
+                  </span>
+                </div>
+                {/* Amount */}
+                <div style={{ flex: 2 }}>
+                  <span style={S.amount}>₹{(parseFloat(item.amount) || 0).toLocaleString()}</span>
+                </div>
+                {/* Notes */}
+                <div style={{ flex: 3, color: '#555e72', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {item.notes || '—'}
+                </div>
+                {/* Actions */}
+                <div style={{ flex: 1.2, display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                  <button style={S.editBtn} onClick={() => openEdit(item)}>Edit</button>
+                  <button style={S.delBtn} onClick={() => handleDelete(item.id)}>✕</button>
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Total footer */}
+          <div style={S.totalRow}>
+            <span style={{ flex: 3, fontWeight: 700, color: '#f0f2f8' }}>TOTAL</span>
+            <span style={{ flex: 2 }}></span>
+            <span style={{ flex: 2 }}></span>
+            <span style={{ flex: 1.5 }}></span>
+            <span style={{ flex: 2, color: '#f5c842', fontWeight: 800, fontSize: 16 }}>₹{total.toLocaleString()}</span>
+            <span style={{ flex: 3 }}></span>
+            <span style={{ flex: 1.2 }}></span>
+          </div>
+        </div>
+      )}
+
+      {/* ── Add / Edit Modal ──────────────────── */}
+      {showModal && (
+        <div style={S.overlay}>
+          <div style={S.modal}>
+            <div style={S.modalHeader}>
+              <h3 style={S.modalTitle}>{editItem !== null ? 'Edit Budget Item' : 'Add Budget Item'}</h3>
+              <button style={S.closeBtn} onClick={() => setShowModal(false)}>✕</button>
+            </div>
+
+            <div style={S.modalBody}>
+              {/* Name */}
+              <div style={S.field}>
+                <label style={S.fieldLabel}>Item / Name *</label>
                 <input
-                  type="text"
-                  value={item.name}
-                  onChange={(e) => updateBudgetItem(item.id, { name: e.target.value })}
-                  className="form-input"
-                  style={{ fontSize: '11px', padding: '4px' }}
-                  placeholder="Item name"
+                  style={S.input}
+                  placeholder="e.g. Camera rental, Actor payment"
+                  value={form.name}
+                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                 />
               </div>
-              <div style={{ padding: '12px 8px' }}>
-                <select
-                  value={item.category}
-                  onChange={(e) => updateBudgetItem(item.id, { category: e.target.value })}
-                  className="form-select"
-                  style={{ fontSize: '10px', padding: '4px' }}
-                >
-                  {categories.map(cat => (
-                    <option key={cat.id} value={cat.id}>{cat.label}</option>
-                  ))}
-                </select>
+
+              <div style={S.row2}>
+                {/* Category */}
+                <div style={S.field}>
+                  <label style={S.fieldLabel}>Category</label>
+                  <select style={S.select} value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>
+                    {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </select>
+                </div>
+                {/* Type */}
+                <div style={S.field}>
+                  <label style={S.fieldLabel}>Type</label>
+                  <select style={S.select} value={form.isRental ? 'rental' : 'purchase'} onChange={e => setForm(f => ({ ...f, isRental: e.target.value === 'rental' }))}>
+                    <option value="purchase">Purchase</option>
+                    <option value="rental">Rental</option>
+                  </select>
+                </div>
               </div>
-              <div style={{ padding: '12px 8px' }}>
-                <input
-                  type="date"
-                  value={item.date}
-                  onChange={(e) => updateBudgetItem(item.id, { date: e.target.value })}
-                  className="form-input"
-                  style={{ fontSize: '10px', padding: '4px' }}
-                />
-              </div>
-              <div style={{ padding: '12px 8px' }}>
-                <select
-                  value={item.isRental ? 'rental' : 'purchase'}
-                  onChange={(e) => updateBudgetItem(item.id, { isRental: e.target.value === 'rental' })}
-                  className="form-select"
-                  style={{ fontSize: '10px', padding: '4px' }}
-                >
-                  <option value="purchase">Purchase</option>
-                  <option value="rental">Rental</option>
-                </select>
-              </div>
-              <div style={{ padding: '12px 8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <span style={{ marginRight: '4px' }}>₹</span>
+
+              <div style={S.row2}>
+                {/* Amount */}
+                <div style={S.field}>
+                  <label style={S.fieldLabel}>Amount (₹)</label>
                   <input
+                    style={S.input}
                     type="number"
-                    value={item.amount}
-                    onChange={(e) => updateBudgetItem(item.id, { amount: parseFloat(e.target.value) || 0 })}
-                    className="form-input"
-                    style={{ fontSize: '11px', padding: '4px', width: '80px' }}
+                    placeholder="0"
                     min="0"
                     step="0.01"
+                    value={form.amount}
+                    onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
+                  />
+                </div>
+                {/* Date */}
+                <div style={S.field}>
+                  <label style={S.fieldLabel}>Date</label>
+                  <input
+                    style={S.input}
+                    type="date"
+                    value={form.date}
+                    onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
                   />
                 </div>
               </div>
-              <div style={{ padding: '12px 8px' }}>
-                <input
-                  type="text"
-                  value={item.notes || ''}
-                  onChange={(e) => updateBudgetItem(item.id, { notes: e.target.value })}
-                  className="form-input"
-                  style={{ fontSize: '10px', padding: '4px' }}
-                  placeholder="Notes"
-                />
-              </div>
-              <div style={{ padding: '12px 8px', textAlign: 'center' }}>
-                <button
-                  onClick={() => deleteBudgetItem(item.id)}
-                  className="btn btn-ghost btn-sm"
-                  style={{ color: '#dc3545', padding: '2px 6px' }}
-                  title="Delete"
-                >
-                  🗑️
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
 
-      {/* Total Summary */}
-      <div style={{
-        marginTop: '24px',
-        padding: '20px',
-        background: 'var(--bg-accent)',
-        color: 'var(--text-accent)',
-        borderRadius: '8px',
-        textAlign: 'center'
-      }}>
-        <div style={{ fontSize: '18px', fontWeight: '600' }}>
-          Total Project Budget: ₹{getTotalBudget().toLocaleString()}
-        </div>
-        <div style={{ fontSize: '12px', marginTop: '4px', opacity: 0.9 }}>
-          {budgetItems.filter(item => item.isRental).length} rental items • {budgetItems.filter(item => !item.isRental).length} purchases
-        </div>
-      </div>
+              {/* Notes */}
+              <div style={S.field}>
+                <label style={S.fieldLabel}>Notes</label>
+                <textarea
+                  style={{ ...S.input, minHeight: 80, resize: 'vertical' }}
+                  placeholder="Any additional details…"
+                  value={form.notes}
+                  onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+                />
+              </div>
+            </div>
 
-      {/* Add Budget Item Modal */}
-      {showAddModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0, 0, 0, 0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <div style={{
-            background: 'var(--bg-primary)',
-            padding: '24px',
-            borderRadius: '8px',
-            width: '500px',
-            maxWidth: '90vw',
-            maxHeight: '80vh',
-            overflowY: 'auto'
-          }}>
-            <h3 style={{ marginBottom: '20px' }}>Add Budget Item</h3>
-            
-            <div className="form-group">
-              <label className="form-label">Item Name</label>
-              <input
-                type="text"
-                className="form-input"
-                value={newItem.name}
-                onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
-                placeholder="e.g., Camera rental, Actor payment"
-              />
-            </div>
-            
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-              <div className="form-group">
-                <label className="form-label">Category</label>
-                <select
-                  className="form-select"
-                  value={newItem.category}
-                  onChange={(e) => setNewItem({ ...newItem, category: e.target.value })}
-                >
-                  {categories.map(cat => (
-                    <option key={cat.id} value={cat.id}>{cat.icon} {cat.label}</option>
-                  ))}
-                </select>
-              </div>
-              
-              <div className="form-group">
-                <label className="form-label">Date</label>
-                <input
-                  type="date"
-                  className="form-input"
-                  value={newItem.date}
-                  onChange={(e) => setNewItem({ ...newItem, date: e.target.value })}
-                />
-              </div>
-            </div>
-            
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-              <div className="form-group">
-                <label className="form-label">Type</label>
-                <select
-                  className="form-select"
-                  value={newItem.isRental ? 'rental' : 'purchase'}
-                  onChange={(e) => setNewItem({ ...newItem, isRental: e.target.value === 'rental' })}
-                >
-                  <option value="purchase">Purchase</option>
-                  <option value="rental">Rental</option>
-                </select>
-              </div>
-              
-              <div className="form-group">
-                <label className="form-label">Amount (₹)</label>
-                <input
-                  type="number"
-                  className="form-input"
-                  value={newItem.amount}
-                  onChange={(e) => setNewItem({ ...newItem, amount: parseFloat(e.target.value) || 0 })}
-                  placeholder="0.00"
-                  min="0"
-                  step="0.01"
-                />
-              </div>
-            </div>
-            
-            <div className="form-group">
-              <label className="form-label">Notes</label>
-              <textarea
-                className="form-input form-textarea"
-                value={newItem.notes}
-                onChange={(e) => setNewItem({ ...newItem, notes: e.target.value })}
-                placeholder="Additional notes or details"
-                rows="3"
-              />
-            </div>
-            
-            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '20px' }}>
-              <button 
-                className="btn btn-secondary"
-                onClick={() => setShowAddModal(false)}
-              >
-                Cancel
-              </button>
-              <button 
-                className="btn btn-primary"
-                onClick={addBudgetItem}
-                disabled={!newItem.name || newItem.amount <= 0}
-              >
-                Add Item
+            <div style={S.modalFooter}>
+              <button style={S.cancelBtn} onClick={() => setShowModal(false)}>Cancel</button>
+              <button style={{ ...S.saveBtn, opacity: form.name.trim() ? 1 : 0.5 }} onClick={handleSave} disabled={!form.name.trim()}>
+                {editItem !== null ? 'Update Item' : 'Add Item'}
               </button>
             </div>
           </div>
@@ -447,6 +291,93 @@ const BudgetPanel = ({ project, onUpdateProject }) => {
       )}
     </div>
   );
+};
+
+/* ── Styles ─────────────────────────────────── */
+const S = {
+  root: { padding: 28, background: '#0c0e14', minHeight: '100%', color: '#f0f2f8', overflowY: 'auto' },
+  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
+  headerLeft: { display: 'flex', alignItems: 'center', gap: 16 },
+  title: { fontSize: 22, fontWeight: 800, margin: 0, color: '#f0f2f8' },
+  savePill: { display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: '#1a1f2e', borderRadius: 20, border: '1px solid #2d3444' },
+  saveDot: { width: 7, height: 7, borderRadius: '50%' },
+  addBtn: { padding: '10px 22px', background: '#d4a017', color: '#000', border: 'none', borderRadius: 8, fontSize: 14, fontWeight: 700, cursor: 'pointer' },
+
+  // Summary
+  summaryRow: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 },
+  summaryCard: { background: '#1a1f2e', border: '1px solid #2d3444', borderRadius: 10, padding: '18px 20px', textAlign: 'center' },
+  summaryValue: { fontSize: 28, fontWeight: 800, color: '#f5c842', lineHeight: 1 },
+  summaryLabel: { fontSize: 12, color: '#555e72', marginTop: 6, textTransform: 'uppercase', letterSpacing: 0.8 },
+
+  // Category breakdown
+  catBreakdown: { display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 24 },
+  catPill: { display: 'flex', alignItems: 'center', gap: 7, padding: '6px 12px', background: '#1a1f2e', border: '1px solid', borderRadius: 20 },
+  catDot: { width: 8, height: 8, borderRadius: '50%', flexShrink: 0 },
+  catName: { fontSize: 13, color: '#8a93a8', fontWeight: 500 },
+  catAmt: { fontSize: 13, fontWeight: 700 },
+
+  // List
+  list: { background: '#1a1f2e', border: '1px solid #2d3444', borderRadius: 12, overflow: 'hidden' },
+  listHeader: {
+    display: 'flex', alignItems: 'center', padding: '12px 20px',
+    background: '#d4a017', color: '#000',
+    fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.8,
+    gap: 12,
+  },
+  row: {
+    display: 'flex', alignItems: 'center', padding: '14px 20px',
+    gap: 12, borderBottom: '1px solid #1f2430',
+    transition: 'background 0.15s',
+  },
+  rowName: { fontSize: 14, fontWeight: 600, color: '#f0f2f8' },
+  catBadge: { fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 4, border: '1px solid', textTransform: 'uppercase', letterSpacing: 0.5 },
+  typeBadge: { fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 4, textTransform: 'uppercase', letterSpacing: 0.5 },
+  purchaseBadge: { background: 'rgba(74,222,128,0.1)', color: '#4ade80', border: '1px solid rgba(74,222,128,0.3)' },
+  rentalBadge: { background: 'rgba(251,146,60,0.1)', color: '#fb923c', border: '1px solid rgba(251,146,60,0.3)' },
+  amount: { fontSize: 15, fontWeight: 700, color: '#f5c842' },
+  editBtn: { padding: '5px 12px', background: 'transparent', border: '1px solid #2d3444', borderRadius: 6, color: '#8a93a8', fontSize: 12, cursor: 'pointer' },
+  delBtn: { padding: '5px 9px', background: 'rgba(230,57,70,0.1)', border: 'none', borderRadius: 6, color: '#e63946', fontSize: 13, cursor: 'pointer' },
+  totalRow: {
+    display: 'flex', alignItems: 'center', padding: '14px 20px',
+    gap: 12, background: '#111318',
+    fontSize: 13, letterSpacing: 0.3,
+  },
+
+  // Empty
+  empty: { textAlign: 'center', padding: '70px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 },
+  emptyIcon: { fontSize: 52, opacity: 0.25 },
+  emptyTitle: { fontSize: 18, fontWeight: 700, color: '#f0f2f8', margin: 0 },
+  emptyText: { fontSize: 14, color: '#555e72', margin: 0, maxWidth: 360 },
+
+  // Modal
+  overlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.78)', backdropFilter: 'blur(5px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  modal: { background: '#111318', border: '1px solid #252b37', borderRadius: 14, width: '100%', maxWidth: 520, boxShadow: '0 28px 80px rgba(0,0,0,0.85)' },
+  modalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: '1px solid #1f2430' },
+  modalTitle: { fontSize: 17, fontWeight: 700, color: '#f0f2f8', margin: 0 },
+  closeBtn: { background: 'none', border: 'none', color: '#555e72', fontSize: 18, cursor: 'pointer', lineHeight: 1 },
+  modalBody: { padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 16 },
+  row2: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 },
+  field: { display: 'flex', flexDirection: 'column', gap: 7 },
+  fieldLabel: { fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: '#555e72' },
+  input: {
+    padding: '11px 14px', background: '#1a1f2e', border: '1px solid #2d3444',
+    borderRadius: 8, color: '#f0f2f8', fontSize: 14, outline: 'none',
+    fontFamily: 'inherit', width: '100%', boxSizing: 'border-box',
+    colorScheme: 'dark',
+  },
+  select: {
+    padding: '11px 14px', background: '#1a1f2e', border: '1px solid #2d3444',
+    borderRadius: 8, color: '#f0f2f8', fontSize: 14, outline: 'none',
+    fontFamily: 'inherit', width: '100%', cursor: 'pointer',
+    appearance: 'none',
+    backgroundImage: "url(\"data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%238a93a8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3e%3c/svg%3e\")",
+    backgroundPosition: 'right 12px center', backgroundRepeat: 'no-repeat', backgroundSize: 18,
+    paddingRight: 40,
+    colorScheme: 'dark',
+  },
+  modalFooter: { display: 'flex', justifyContent: 'flex-end', gap: 10, padding: '16px 24px', borderTop: '1px solid #1f2430' },
+  cancelBtn: { padding: '10px 18px', background: 'transparent', border: '1px solid #2d3444', borderRadius: 8, color: '#8a93a8', fontSize: 14, cursor: 'pointer', fontWeight: 600 },
+  saveBtn: { padding: '10px 24px', background: '#d4a017', border: 'none', borderRadius: 8, color: '#000', fontSize: 14, fontWeight: 700, cursor: 'pointer' },
 };
 
 export default BudgetPanel;
